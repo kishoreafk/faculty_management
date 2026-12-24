@@ -3,7 +3,13 @@ import jwt from 'jsonwebtoken';
 import { pool } from '../config/database.js';
 
 export interface AuthRequest extends Request {
-  user?: { id: number; email: string; role: string };
+  user?: {
+    id: number;
+    email: string;
+    role: string;
+    purpose?: string;
+    forcePasswordReset?: boolean;
+  };
 }
 
 export interface AuthStatusCacheEntry {
@@ -95,18 +101,30 @@ export const getAuthStatusCacheSize = (): number => {
   return authStatusCache.size;
 };
 
-export const authenticate = async (req: AuthRequest, res: Response, next: NextFunction) => {
-  const token = req.headers.authorization?.split(' ')[1];
-  
-  if (!token) {
-    console.log('❌ No token provided');
-    return res.status(401).json({ error: 'No token provided' });
-  }
+const createAuthenticateMiddleware = (options: { allowPasswordResetToken: boolean }) => {
+  return async (req: AuthRequest, res: Response, next: NextFunction) => {
+    const token = req.headers.authorization?.split(' ')[1];
+    
+    if (!token) {
+      console.log('❌ No token provided');
+      return res.status(401).json({ error: 'No token provided' });
+    }
 
-  try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET!) as any;
-    const facultyId = Number(decoded?.id);
-    const cachedStatus = Number.isFinite(facultyId) ? getCachedAuthStatus(facultyId) : null;
+    try {
+      const decoded = jwt.verify(token, process.env.JWT_SECRET!) as any;
+      const isPasswordResetToken =
+        decoded?.purpose === 'password_reset' || decoded?.forcePasswordReset === true;
+
+      if (isPasswordResetToken && !options.allowPasswordResetToken) {
+        console.log('❌ Password reset required before accessing protected routes');
+        return res.status(403).json({
+          error: 'Password reset required',
+          code: 'PASSWORD_RESET_REQUIRED'
+        });
+      }
+
+      const facultyId = Number(decoded?.id);
+      const cachedStatus = Number.isFinite(facultyId) ? getCachedAuthStatus(facultyId) : null;
 
     let status: { active: boolean; deleted: boolean; approved: boolean; role: string } | null = cachedStatus;
 
@@ -119,10 +137,10 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
         [decoded.id]
       );
 
-      if (users.length === 0) {
-        console.log('❌ User account inactive, deleted, or not approved');
-        return res.status(401).json({ error: 'Account deactivated or removed' });
-      }
+        if (users.length === 0) {
+          console.log('❌ User account inactive, deleted, or not approved');
+          return res.status(401).json({ error: 'Account deactivated or removed' });
+        }
 
       status = {
         active: Boolean(users[0].active),
@@ -131,9 +149,22 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
         role: String(users[0].role || decoded.role || '')
       };
 
-      if (Number.isFinite(facultyId)) {
-        setCachedAuthStatus(facultyId, status);
+        if (Number.isFinite(facultyId)) {
+          setCachedAuthStatus(facultyId, status);
+        }
       }
+      
+      if (!status.active || status.deleted || !status.approved) {
+        console.log('❌ User account inactive, deleted, or not approved');
+        return res.status(401).json({ error: 'Account deactivated or removed' });
+      }
+      
+      req.user = decoded;
+      console.log('✅ User authenticated:', decoded.email, 'Role:', decoded.role);
+      next();
+    } catch (error) {
+      console.error('❌ Authentication error:', error);
+      return res.status(401).json({ error: 'Invalid token' });
     }
     
     if (!status.active || status.deleted || !status.approved) {
@@ -152,6 +183,9 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
     return res.status(401).json({ error: 'Invalid token' });
   }
 };
+
+export const authenticate = createAuthenticateMiddleware({ allowPasswordResetToken: false });
+export const authenticatePasswordChange = createAuthenticateMiddleware({ allowPasswordResetToken: true });
 
 export const authorize = (...roles: string[]) => {
   return (req: AuthRequest, res: Response, next: NextFunction) => {
