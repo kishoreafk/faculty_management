@@ -13,13 +13,9 @@ import {
   unlinkIfExists,
 } from '../utils/fileUtils.js';
 import {
-  applyDownloadHeaders,
-  applyPreviewHeaders,
-  resolveDownloadMimeType,
-  resolvePreviewMimeType,
-  resolveUploadedMimeType,
-  sanitizeFilename,
-} from '../utils/fileSecurity.js';
+  UploadValidationError,
+  validateUploadedFile,
+} from '../middleware/upload.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -29,7 +25,6 @@ const UPLOAD_BASE = path.join(__dirname, '../../uploads/timetables');
 export const uploadTimetable = async (req: AuthRequest, res: Response) => {
   const file = req.file;
   let finalPath: string | null = null;
-  let movedToFinal = false;
   let dbInserted = false;
 
   try {
@@ -40,17 +35,16 @@ export const uploadTimetable = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ error: 'No file uploaded' });
     }
 
+    const validated = await validateUploadedFile(file);
+
     const uuid = crypto.randomUUID();
-    const safeOriginalFilename = sanitizeFilename(file.originalname);
-    const ext = path.extname(safeOriginalFilename).replace(/[^a-zA-Z0-9.]/g, '');
-    const storedFilename = `${uuid}_v1${ext}`;
+    const storedFilename = `${uuid}_v1${validated.extension}`;
     
     const facultyDir = path.join(UPLOAD_BASE, facultyId.toString(), year || new Date().getFullYear().toString());
     await fs.promises.mkdir(facultyDir, { recursive: true });
 
     finalPath = path.join(facultyDir, storedFilename);
     await fs.promises.rename(file.path, finalPath);
-    movedToFinal = true;
 
     const verifiedMimeType = await resolveUploadedMimeType(finalPath, file.mimetype);
     const fileSizeKb = Math.round(file.size / 1024);
@@ -59,7 +53,7 @@ export const uploadTimetable = async (req: AuthRequest, res: Response) => {
       `INSERT INTO timetable_files (uploaded_by, original_filename, stored_filename, file_size_kb, 
        mime_type, title, description, year, semester, visibility) 
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [facultyId, safeOriginalFilename, storedFilename, fileSizeKb, verifiedMimeType, 
+      [facultyId, file.originalname, storedFilename, fileSizeKb, validated.mimeType, 
        title, description || null, year || null, semester || null, visibility]
     );
     dbInserted = true;
@@ -77,10 +71,14 @@ export const uploadTimetable = async (req: AuthRequest, res: Response) => {
       message: 'Timetable uploaded successfully' 
     });
   } catch (error: any) {
-    if (file?.path && !movedToFinal) {
+    if (file?.path) {
       await unlinkIfExists(file.path).catch(() => {});
-    } else if (finalPath && movedToFinal && !dbInserted) {
+    }
+    if (finalPath && !dbInserted) {
       await unlinkIfExists(finalPath).catch(() => {});
+    }
+    if (error instanceof UploadValidationError) {
+      return res.status(error.statusCode).json({ error: error.message, code: error.code });
     }
     console.error('Upload error:', error);
     res.status(500).json({ error: error.message });

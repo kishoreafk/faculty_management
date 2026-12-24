@@ -3,6 +3,11 @@ import api from '../utils/api';
 import { formatDateTime } from '../utils/dateFormat';
 import { isPreviewableMimeType, previewProtectedFile } from '../utils/filePreview';
 import { FormField, FormSelect, FormTextarea } from '../components/form';
+import {
+  ALLOWED_UPLOAD_ACCEPT,
+  UPLOAD_GUIDANCE_TEXT,
+  validateClientUploadFile,
+} from '../utils/uploadConstraints';
 
 interface VaultFile {
   id: number;
@@ -28,6 +33,7 @@ export default function Vaultify() {
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [showUpload, setShowUpload] = useState(false);
+  const [fileError, setFileError] = useState<string | undefined>(undefined);
   const [formData, setFormData] = useState({
     title: '',
     description: '',
@@ -62,10 +68,36 @@ export default function Vaultify() {
     }
   };
 
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selectedFile = e.target.files?.[0] || null;
+    if (!selectedFile) {
+      setFileError(undefined);
+      setFormData({ ...formData, file: null });
+      return;
+    }
+
+    const validationError = validateClientUploadFile(selectedFile);
+    if (validationError) {
+      setFileError(validationError);
+      setFormData({ ...formData, file: null });
+      e.target.value = '';
+      return;
+    }
+
+    setFileError(undefined);
+    setFormData({ ...formData, file: selectedFile });
+  };
+
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.file) {
       alert('Please select a file');
+      return;
+    }
+
+    const validationError = validateClientUploadFile(formData.file);
+    if (validationError) {
+      setFileError(validationError);
       return;
     }
 
@@ -83,6 +115,7 @@ export default function Vaultify() {
       });
       alert('File uploaded successfully');
       setShowUpload(false);
+      setFileError(undefined);
       setFormData({ title: '', description: '', category_id: '', visibility: 'PRIVATE', file: null });
       fetchFiles();
     } catch (error: any) {
@@ -175,9 +208,12 @@ export default function Vaultify() {
                 label="File *"
                 type="file"
                 required
-                onChange={(e) => setFormData({ ...formData, file: e.target.files?.[0] || null })}
+                accept={ALLOWED_UPLOAD_ACCEPT}
+                onChange={handleFileChange}
                 labelClassName="block text-sm font-medium mb-1"
                 className="w-full border rounded px-3 py-2"
+                helperText={<p className="mt-1 text-xs text-gray-500">{UPLOAD_GUIDANCE_TEXT}</p>}
+                error={fileError}
               />
               <button
                 type="submit"
