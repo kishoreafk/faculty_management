@@ -3,6 +3,90 @@ import { pool } from '../config/database.js';
 import { AuthRequest } from '../middleware/auth.js';
 import { RowDataPacket } from 'mysql2';
 
+const ALLOWED_LEAVE_STATUSES = ['PENDING', 'APPROVED', 'REJECTED'] as const;
+type AllowedLeaveStatus = (typeof ALLOWED_LEAVE_STATUSES)[number];
+const ALLOWED_LEAVE_STATUS_SET = new Set<string>(ALLOWED_LEAVE_STATUSES);
+const ADJUSTMENT_BATCH_SIZE = 500;
+
+const parseLeaveStatusFilter = (
+  statusQuery: unknown
+): { statuses?: AllowedLeaveStatus[]; error?: string } => {
+  if (statusQuery === undefined) {
+    return { statuses: [...ALLOWED_LEAVE_STATUSES] };
+  }
+
+  let rawParts: string[];
+  if (typeof statusQuery === 'string') {
+    rawParts = statusQuery.split(',');
+  } else if (
+    Array.isArray(statusQuery) &&
+    statusQuery.every((item): item is string => typeof item === 'string')
+  ) {
+    rawParts = statusQuery.flatMap((item) => item.split(','));
+  } else {
+    return { error: 'Invalid status parameter. Allowed values: PENDING, APPROVED, REJECTED' };
+  }
+
+  const normalized = rawParts
+    .map((part) => part.trim().toUpperCase())
+    .filter((part) => part.length > 0);
+
+  if (normalized.length === 0) {
+    return { error: 'Invalid status parameter. Allowed values: PENDING, APPROVED, REJECTED' };
+  }
+
+  const invalidStatuses = normalized.filter((status) => !ALLOWED_LEAVE_STATUS_SET.has(status));
+  if (invalidStatuses.length > 0) {
+    return {
+      error: `Invalid status value(s): ${invalidStatuses.join(', ')}. Allowed values: PENDING, APPROVED, REJECTED`
+    };
+  }
+
+  return { statuses: Array.from(new Set(normalized)) as AllowedLeaveStatus[] };
+};
+
+const attachAdjustmentsToLeaves = async (
+  rows: any[],
+  options: { includeAlternateDepartment?: boolean } = {}
+): Promise<void> => {
+  if (rows.length === 0) {
+    return;
+  }
+
+  const leaveIds = Array.from(new Set(rows.map((row) => row.id)));
+  const adjustmentsByLeaveId = new Map<number, any[]>();
+  const alternateColumns = options.includeAlternateDepartment
+    ? `f.name as alternate_faculty_name, f.designation as alternate_designation,
+                f.email as alternate_email, f.department as alternate_department`
+    : `f.name as alternate_faculty_name, f.designation as alternate_designation, f.email as alternate_email`;
+
+  for (let i = 0; i < leaveIds.length; i += ADJUSTMENT_BATCH_SIZE) {
+    const batchIds = leaveIds.slice(i, i + ADJUSTMENT_BATCH_SIZE);
+    const placeholders = batchIds.map(() => '?').join(', ');
+    const [adjustments]: any = await pool.execute(
+      `SELECT ladj.*, ${alternateColumns}
+         FROM leave_adjustments ladj
+         JOIN faculty f ON ladj.alternate_faculty_id = f.id
+         WHERE ladj.leave_application_id IN (${placeholders})
+         ORDER BY ladj.adjustment_date, ladj.period`,
+      batchIds
+    );
+
+    for (const adjustment of adjustments) {
+      const leaveAdjustments = adjustmentsByLeaveId.get(adjustment.leave_application_id);
+      if (leaveAdjustments) {
+        leaveAdjustments.push(adjustment);
+      } else {
+        adjustmentsByLeaveId.set(adjustment.leave_application_id, [adjustment]);
+      }
+    }
+  }
+
+  for (const row of rows) {
+    row.adjustments = adjustmentsByLeaveId.get(row.id) ?? [];
+  }
+};
+
 export const getLeaveBalance = async (req: AuthRequest, res: Response) => {
   try {
     const [rows] = await pool.execute(
@@ -56,15 +140,27 @@ export const applyLeave = async (req: AuthRequest, res: Response) => {
     };
     
     if (outcome === 'SUCCESS' && leaveId) {
-      if (adjustments.length > 0) {
+      if (Array.isArray(adjustments) && adjustments.length > 0) {
+        const placeholders = adjustments.map(() => '(?, ?, ?, ?, ?, ?, ?, ?)').join(', ');
+        const values: any[] = [];
         for (const adj of adjustments) {
-          await connection.execute(
-            `INSERT INTO leave_adjustments 
-             (leave_application_id, adjustment_date, period, subject_code, class_section, room_no, alternate_faculty_id, remarks)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-            [leaveId, adj.date, adj.period, adj.subject, adj.class_section, adj.room_no, adj.alternate_faculty_id, adj.remarks]
+          values.push(
+            leaveId,
+            adj.date,
+            adj.period,
+            adj.subject,
+            adj.class_section,
+            adj.room_no,
+            adj.alternate_faculty_id,
+            adj.remarks
           );
         }
+        await connection.execute(
+          `INSERT INTO leave_adjustments 
+           (leave_application_id, adjustment_date, period, subject_code, class_section, room_no, alternate_faculty_id, remarks)
+           VALUES ${placeholders}`,
+          values
+        );
       }
       
       await connection.commit();
@@ -93,17 +189,7 @@ export const getLeaveApplications = async (req: AuthRequest, res: Response) => {
       [req.user!.id]
     );
     
-    for (const row of rows) {
-      const [adjustments] = await pool.execute(
-        `SELECT ladj.*, f.name as alternate_faculty_name, f.designation as alternate_designation, f.email as alternate_email
-         FROM leave_adjustments ladj
-         JOIN faculty f ON ladj.alternate_faculty_id = f.id
-         WHERE ladj.leave_application_id = ?
-         ORDER BY ladj.adjustment_date, ladj.period`,
-        [row.id]
-      );
-      row.adjustments = adjustments;
-    }
+    await attachAdjustmentsToLeaves(rows, { includeAlternateDepartment: false });
     
     res.json(rows);
   } catch (error: any) {
@@ -165,6 +251,12 @@ export const updateLeaveStatus = async (req: AuthRequest, res: Response) => {
 
 export const getPendingLeaves = async (req: AuthRequest, res: Response) => {
   try {
+    const { statuses, error } = parseLeaveStatusFilter(req.query?.status);
+    if (error || !statuses) {
+      return res.status(400).json({ error });
+    }
+
+    const statusPlaceholders = statuses.map(() => '?').join(', ');
     const [rows]: any = await pool.execute(
       `SELECT la.*, lt.name as leave_type, lt.code as leave_code, 
               f.name as faculty_name, f.department, f.designation, f.employee_id,
@@ -175,22 +267,12 @@ export const getPendingLeaves = async (req: AuthRequest, res: Response) => {
        JOIN faculty f ON la.faculty_id = f.id 
        JOIN faculty_types ft ON f.faculty_type_id = ft.id
        LEFT JOIN faculty r ON la.reviewer_id = r.id
-       WHERE la.status IN ('PENDING', 'APPROVED', 'REJECTED') 
-       ORDER BY FIELD(la.status, 'PENDING', 'APPROVED', 'REJECTED'), la.created_at DESC`
+       WHERE la.status IN (${statusPlaceholders}) 
+       ORDER BY FIELD(la.status, 'PENDING', 'APPROVED', 'REJECTED'), la.created_at DESC`,
+      statuses
     );
     
-    for (const row of rows) {
-      const [adjustments] = await pool.execute(
-        `SELECT ladj.*, f.name as alternate_faculty_name, f.designation as alternate_designation, 
-                f.email as alternate_email, f.department as alternate_department
-         FROM leave_adjustments ladj
-         JOIN faculty f ON ladj.alternate_faculty_id = f.id
-         WHERE ladj.leave_application_id = ?
-         ORDER BY ladj.adjustment_date, ladj.period`,
-        [row.id]
-      );
-      row.adjustments = adjustments;
-    }
+    await attachAdjustmentsToLeaves(rows, { includeAlternateDepartment: true });
     
     res.json(rows);
   } catch (error: any) {
