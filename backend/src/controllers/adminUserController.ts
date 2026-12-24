@@ -4,6 +4,7 @@ import { AuthRequest, invalidateAuthStatusCache } from '../middleware/auth.js';
 import bcrypt from 'bcrypt';
 import { parsePagePagination } from '../utils/pagination.js';
 import { buildContainsLikePattern, buildPrefixLikePattern } from '../utils/searchQuery.js';
+import { SAFE_FACULTY_COLUMNS } from '../utils/facultyColumns.js';
 import {
   canAssignRole,
   canManageTargetRole,
@@ -12,20 +13,6 @@ import {
   isSameUser,
   normalizeRole
 } from '../utils/roleHierarchy.js';
-
-const USER_LIST_COLUMNS = `
-  f.id, f.employee_id, f.name, f.email, f.role_id, f.faculty_type_id,
-  f.department, f.designation, f.doj, f.gender, f.approved, f.active,
-  f.deleted, f.deleted_at, f.last_login, f.created_at
-`;
-
-const USER_DETAIL_COLUMNS = `
-  f.id, f.employee_id, f.name, f.email, f.role_id, f.faculty_type_id,
-  f.department, f.designation, f.doj, f.gender, f.experience_years,
-  f.qualification, f.profile_image, f.approved, f.active, f.deleted,
-  f.deleted_at, f.created_by_admin, f.force_password_reset, f.last_login,
-  f.created_at, f.assigned_timetable_file_id
-`;
 
 export const getAllUsers = async (req: AuthRequest, res: Response) => {
   try {
@@ -80,7 +67,7 @@ export const getAllUsers = async (req: AuthRequest, res: Response) => {
       countQuery = `SELECT COUNT(*) as total FROM (${matchedIdsSubquery}) matched_users`;
       countParams = unionParams;
 
-      mainQuery = `SELECT ${USER_LIST_COLUMNS}, r.name as role_name, ft.name as faculty_type_name,
+      mainQuery = `SELECT ${SAFE_FACULTY_COLUMNS}, r.name as role_name, ft.name as faculty_type_name,
         (SELECT COUNT(*) FROM leave_applications la WHERE la.faculty_id = f.id AND la.status = 'PENDING') as pending_leave_count,
         (SELECT COUNT(*) FROM product_requests pr WHERE pr.faculty_id = f.id AND pr.status = 'PENDING') as pending_product_count
        FROM (${matchedIdsSubquery}) matched
@@ -94,7 +81,7 @@ export const getAllUsers = async (req: AuthRequest, res: Response) => {
       countQuery = `SELECT COUNT(*) as total FROM faculty f JOIN roles r ON f.role_id = r.id ${baseWhereClause}`;
       countParams = baseParams;
 
-      mainQuery = `SELECT ${USER_LIST_COLUMNS}, r.name as role_name, ft.name as faculty_type_name,
+      mainQuery = `SELECT ${SAFE_FACULTY_COLUMNS}, r.name as role_name, ft.name as faculty_type_name,
         (SELECT COUNT(*) FROM leave_applications la WHERE la.faculty_id = f.id AND la.status = 'PENDING') as pending_leave_count,
         (SELECT COUNT(*) FROM product_requests pr WHERE pr.faculty_id = f.id AND pr.status = 'PENDING') as pending_product_count
        FROM faculty f
@@ -138,7 +125,7 @@ export const getUserById = async (req: AuthRequest, res: Response) => {
     console.log('📥 getUserById called for id:', id);
 
     const [users]: any = await pool.execute(
-      `SELECT ${USER_DETAIL_COLUMNS}, r.name as role_name, ft.name as faculty_type_name
+      `SELECT ${SAFE_FACULTY_COLUMNS}, r.name as role_name, ft.name as faculty_type_name
        FROM faculty f
        JOIN roles r ON f.role_id = r.id
        JOIN faculty_types ft ON f.faculty_type_id = ft.id

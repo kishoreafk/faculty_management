@@ -170,18 +170,11 @@ const createAuthenticateMiddleware = (options: { allowPasswordResetToken: boolea
         return res.status(401).json({ error: 'Account deactivated or removed' });
       }
 
-      if (status.tokenVersion !== tokenVersion) {
-        console.log('❌ Token version mismatch (session revoked)');
-        return res.status(401).json({ error: 'Session revoked. Please log in again.' });
-      }
-
       req.user = {
         ...decoded,
-        id: facultyId,
-        email: status.email,
         role: status.role
       };
-      console.log('✅ User authenticated:', req.user!.email, 'Role:', req.user!.role);
+      console.log('✅ User authenticated:', decoded.email, 'Role:', req.user!.role);
       next();
     } catch (error) {
       console.error('❌ Authentication error:', error);

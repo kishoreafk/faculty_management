@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import { pool } from '../config/database.js';
 import { AuthRequest, invalidateAuthStatusCache } from '../middleware/auth.js';
+import { SAFE_FACULTY_COLUMNS } from '../utils/facultyColumns.js';
 import { parseLimitOffsetPagination, parseStatusFilter } from '../utils/pagination.js';
 import {
   canAssignRole,
@@ -34,7 +35,7 @@ export const getPendingFaculty = async (req: AuthRequest, res: Response) => {
     );
 
     const [rows] = await pool.execute(
-      `SELECT ${FACULTY_SAFE_LIST_COLUMNS}, ft.name as faculty_type_name
+      `SELECT ${SAFE_FACULTY_COLUMNS}, ft.name as faculty_type_name
        FROM faculty f
        JOIN faculty_types ft ON f.faculty_type_id = ft.id
        ${whereClause}
@@ -189,7 +190,7 @@ export const getAllFaculty = async (req: AuthRequest, res: Response) => {
     );
 
     const [rows] = await pool.execute(
-      `SELECT ${FACULTY_SAFE_LIST_COLUMNS}, ft.name as faculty_type_name, r.name as role_name
+      `SELECT ${SAFE_FACULTY_COLUMNS}, ft.name as faculty_type_name, r.name as role_name
        FROM faculty f
        JOIN faculty_types ft ON f.faculty_type_id = ft.id
        JOIN roles r ON f.role_id = r.id
