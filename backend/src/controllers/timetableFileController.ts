@@ -12,6 +12,11 @@ import {
   streamFileToResponse,
   unlinkIfExists,
 } from '../utils/fileUtils.js';
+import {
+  PathContainmentError,
+  parseTimetableYear,
+  resolveContainedPath,
+} from '../utils/pathSafety.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -32,14 +37,23 @@ export const uploadTimetable = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ error: 'No file uploaded' });
     }
 
+    const parsedYear = parseTimetableYear(year);
+    if (!parsedYear.valid) {
+      await unlinkIfExists(file.path).catch(() => {});
+      return res.status(400).json({ error: parsedYear.error });
+    }
+
     const uuid = crypto.randomUUID();
     const ext = path.extname(file.originalname);
     const storedFilename = `${uuid}_v1${ext}`;
-    
-    const facultyDir = path.join(UPLOAD_BASE, facultyId.toString(), year || new Date().getFullYear().toString());
-    await fs.promises.mkdir(facultyDir, { recursive: true });
 
-    finalPath = path.join(facultyDir, storedFilename);
+    const facultyDir = resolveContainedPath(
+      UPLOAD_BASE,
+      facultyId.toString(),
+      parsedYear.storageYear
+    );
+    finalPath = resolveContainedPath(facultyDir, storedFilename);
+    await fs.promises.mkdir(facultyDir, { recursive: true });
     await fs.promises.rename(file.path, finalPath);
     movedToFinal = true;
 
@@ -50,7 +64,7 @@ export const uploadTimetable = async (req: AuthRequest, res: Response) => {
        mime_type, title, description, year, semester, visibility) 
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [facultyId, file.originalname, storedFilename, fileSizeKb, file.mimetype, 
-       title, description || null, year || null, semester || null, visibility]
+       title, description || null, parsedYear.year, semester || null, visibility]
     );
     dbInserted = true;
 
@@ -71,6 +85,9 @@ export const uploadTimetable = async (req: AuthRequest, res: Response) => {
       await unlinkIfExists(file.path).catch(() => {});
     } else if (finalPath && movedToFinal && !dbInserted) {
       await unlinkIfExists(finalPath).catch(() => {});
+    }
+    if (error instanceof PathContainmentError) {
+      return res.status(400).json({ error: 'Invalid file path' });
     }
     console.error('Upload error:', error);
     res.status(500).json({ error: error.message });
@@ -150,7 +167,12 @@ export const downloadTimetable = async (req: AuthRequest, res: Response) => {
     }
 
     const year = file.year || new Date(file.created_at).getFullYear();
-    const filePath = path.join(UPLOAD_BASE, file.uploaded_by.toString(), year.toString(), file.stored_filename);
+    const filePath = resolveContainedPath(
+      UPLOAD_BASE,
+      file.uploaded_by.toString(),
+      year.toString(),
+      file.stored_filename
+    );
 
     if (!(await fileExists(filePath))) {
       return res.status(404).json({ error: 'File not found on disk' });
@@ -167,6 +189,9 @@ export const downloadTimetable = async (req: AuthRequest, res: Response) => {
     
     streamFileToResponse(filePath, res);
   } catch (error: any) {
+    if (error instanceof PathContainmentError) {
+      return res.status(400).json({ error: 'Invalid file path' });
+    }
     res.status(500).json({ error: error.message });
   }
 };
@@ -200,7 +225,12 @@ export const previewTimetable = async (req: AuthRequest, res: Response) => {
     }
 
     const year = file.year || new Date(file.created_at).getFullYear();
-    const filePath = path.join(UPLOAD_BASE, file.uploaded_by.toString(), year.toString(), file.stored_filename);
+    const filePath = resolveContainedPath(
+      UPLOAD_BASE,
+      file.uploaded_by.toString(),
+      year.toString(),
+      file.stored_filename
+    );
 
     if (!(await fileExists(filePath))) {
       return res.status(404).json({ error: 'File not found on disk' });
@@ -221,6 +251,9 @@ export const previewTimetable = async (req: AuthRequest, res: Response) => {
     
     streamFileToResponse(filePath, res);
   } catch (error: any) {
+    if (error instanceof PathContainmentError) {
+      return res.status(400).json({ error: 'Invalid file path' });
+    }
     res.status(500).json({ error: error.message });
   }
 };
@@ -398,7 +431,12 @@ export const deleteTimetableFile = async (req: AuthRequest, res: Response) => {
     }
 
     const year = file.year || new Date(file.created_at).getFullYear();
-    const filePath = path.join(UPLOAD_BASE, file.uploaded_by.toString(), year.toString(), file.stored_filename);
+    const filePath = resolveContainedPath(
+      UPLOAD_BASE,
+      file.uploaded_by.toString(),
+      year.toString(),
+      file.stored_filename
+    );
 
     await pool.execute(
       `INSERT INTO timetable_access_logs (file_id, action, performed_by, ip_address, user_agent) 
@@ -420,6 +458,9 @@ export const deleteTimetableFile = async (req: AuthRequest, res: Response) => {
 
     res.json({ message: 'Timetable file deleted successfully' });
   } catch (error: any) {
+    if (error instanceof PathContainmentError) {
+      return res.status(400).json({ error: 'Invalid file path' });
+    }
     res.status(500).json({ error: error.message });
   }
 };
