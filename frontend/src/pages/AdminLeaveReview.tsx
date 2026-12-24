@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import api from '../utils/api';
 import { formatDateTime } from '../utils/dateFormat';
+import Modal from '../components/Modal';
 
 export default function AdminLeaveReview() {
   const navigate = useNavigate();
@@ -299,50 +300,50 @@ export default function AdminLeaveReview() {
         </div>
 
         {/* Reason Modal */}
-        {showReasonModal && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-[60]">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="bg-white rounded-lg p-6 max-w-md w-full"
+        <Modal
+          open={showReasonModal}
+          onOpenChange={(open) => {
+            if (!open) {
+              setShowReasonModal(false);
+              setReasonText('');
+            }
+          }}
+          title={`${reviewAction === 'APPROVED' ? 'Approve' : 'Reject'} Leave Application`}
+          description={`Please provide a reason for ${reviewAction?.toLowerCase()} this leave request.`}
+          maxWidthClassName="max-w-md"
+          zIndexClassName="z-[60]"
+        >
+          <textarea
+            value={reasonText}
+            onChange={(e) => setReasonText(e.target.value)}
+            placeholder="Enter reason..."
+            className="w-full border rounded-lg p-3 mb-4 min-h-[100px] focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            autoFocus
+          />
+          <div className="flex gap-2">
+            <button
+              onClick={submitReview}
+              disabled={loading || !reasonText.trim()}
+              className={`flex-1 py-2 rounded-lg font-medium text-white transition disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 ${
+                reviewAction === 'APPROVED'
+                  ? 'bg-green-600 hover:bg-green-700 focus-visible:ring-green-500'
+                  : 'bg-red-600 hover:bg-red-700 focus-visible:ring-red-500'
+              }`}
             >
-              <h2 className="text-xl font-bold mb-4">
-                {reviewAction === 'APPROVED' ? 'Approve' : 'Reject'} Leave Application
-              </h2>
-              <p className="text-sm text-gray-600 mb-4">
-                Please provide a reason for {reviewAction?.toLowerCase()} this leave request.
-              </p>
-              <textarea
-                value={reasonText}
-                onChange={(e) => setReasonText(e.target.value)}
-                placeholder="Enter reason..."
-                className="w-full border rounded-lg p-3 mb-4 min-h-[100px] focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                autoFocus
-              />
-              <div className="flex gap-2">
-                <button
-                  onClick={submitReview}
-                  disabled={loading || !reasonText.trim()}
-                  className={`flex-1 py-2 rounded-lg font-medium text-white transition disabled:opacity-50 ${
-                    reviewAction === 'APPROVED' ? 'bg-green-600 hover:bg-green-700' : 'bg-red-600 hover:bg-red-700'
-                  }`}
-                >
-                  {loading ? 'Processing...' : 'Confirm'}
-                </button>
-                <button
-                  onClick={() => {
-                    setShowReasonModal(false);
-                    setReasonText('');
-                  }}
-                  disabled={loading}
-                  className="flex-1 bg-gray-300 py-2 rounded-lg hover:bg-gray-400 transition disabled:opacity-50"
-                >
-                  Cancel
-                </button>
-              </div>
-            </motion.div>
+              {loading ? 'Processing...' : 'Confirm'}
+            </button>
+            <button
+              onClick={() => {
+                setShowReasonModal(false);
+                setReasonText('');
+              }}
+              disabled={loading}
+              className="flex-1 bg-gray-300 py-2 rounded-lg hover:bg-gray-400 transition disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+            >
+              Cancel
+            </button>
           </div>
-        )}
+        </Modal>
       </div>
     </div>
   );

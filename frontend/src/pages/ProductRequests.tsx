@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { Package, Plus } from 'lucide-react';
 import api from '../utils/api';
 import { formatDate, formatDateTime } from '../utils/dateFormat';
+import Modal from '../components/Modal';
 
 export default function ProductRequests() {
   const [requests, setRequests] = useState([]);
@@ -186,45 +187,47 @@ export default function ProductRequests() {
         </div>
       </div>
 
-      {selectedRequest && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50" onClick={() => setSelectedRequest(null)}>
-          <div className="bg-white rounded-lg p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <div className="flex justify-between items-start mb-4">
-              <h2 className="text-xl font-bold">Product Request Details</h2>
-              <button onClick={() => setSelectedRequest(null)} className="text-gray-500 hover:text-gray-700 text-2xl">&times;</button>
+      <Modal
+        open={Boolean(selectedRequest)}
+        onOpenChange={(open) => {
+          if (!open) setSelectedRequest(null);
+        }}
+        title="Product Request Details"
+        showCloseButton
+        maxWidthClassName="max-w-2xl"
+        contentClassName="max-h-[90vh] overflow-y-auto"
+      >
+        {selectedRequest && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-4 text-sm">
+              <div><span className="font-medium">Item:</span> {selectedRequest.item_name}</div>
+              <div><span className="font-medium">Quantity:</span> {selectedRequest.quantity}</div>
+              <div><span className="font-medium">Status:</span> <span className={`px-2 py-1 rounded text-xs ${getStatusColor(selectedRequest.status)}`}>{selectedRequest.status}</span></div>
+              <div><span className="font-medium">Date:</span> {formatDate(selectedRequest.created_at)}</div>
             </div>
             
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-4 text-sm">
-                <div><span className="font-medium">Item:</span> {selectedRequest.item_name}</div>
-                <div><span className="font-medium">Quantity:</span> {selectedRequest.quantity}</div>
-                <div><span className="font-medium">Status:</span> <span className={`px-2 py-1 rounded text-xs ${getStatusColor(selectedRequest.status)}`}>{selectedRequest.status}</span></div>
-                <div><span className="font-medium">Date:</span> {formatDate(selectedRequest.created_at)}</div>
-              </div>
-              
-              <div>
-                <p className="font-medium mb-1">Reason:</p>
-                <p className="text-sm text-gray-700 bg-gray-50 p-3 rounded">{selectedRequest.reason}</p>
-              </div>
-
-              {selectedRequest.status !== 'PENDING' && selectedRequest.admin_reason && (
-                <div className={`p-4 rounded-lg ${
-                  selectedRequest.status === 'APPROVED' ? 'bg-green-50 border border-green-200' : 'bg-red-50 border border-red-200'
-                }`}>
-                  <p className="font-medium mb-2">
-                    {selectedRequest.status === 'APPROVED' ? '✓ Approved' : '✗ Rejected'} by {selectedRequest.admin_name || 'Admin'}
-                  </p>
-                  <p className="text-sm text-gray-700 mb-1"><span className="font-medium">Reason:</span></p>
-                  <p className="text-sm text-gray-700 bg-white p-3 rounded">{selectedRequest.admin_reason}</p>
-                  {selectedRequest.reviewed_at && (
-                    <p className="text-xs text-gray-500 mt-2">Reviewed at: {formatDateTime(selectedRequest.reviewed_at)}</p>
-                  )}
-                </div>
-              )}
+            <div>
+              <p className="font-medium mb-1">Reason:</p>
+              <p className="text-sm text-gray-700 bg-gray-50 p-3 rounded">{selectedRequest.reason}</p>
             </div>
+
+            {selectedRequest.status !== 'PENDING' && selectedRequest.admin_reason && (
+              <div className={`p-4 rounded-lg ${
+                selectedRequest.status === 'APPROVED' ? 'bg-green-50 border border-green-200' : 'bg-red-50 border border-red-200'
+              }`}>
+                <p className="font-medium mb-2">
+                  {selectedRequest.status === 'APPROVED' ? '✓ Approved' : '✗ Rejected'} by {selectedRequest.admin_name || 'Admin'}
+                </p>
+                <p className="text-sm text-gray-700 mb-1"><span className="font-medium">Reason:</span></p>
+                <p className="text-sm text-gray-700 bg-white p-3 rounded">{selectedRequest.admin_reason}</p>
+                {selectedRequest.reviewed_at && (
+                  <p className="text-xs text-gray-500 mt-2">Reviewed at: {formatDateTime(selectedRequest.reviewed_at)}</p>
+                )}
+              </div>
+            )}
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
     </div>
   );
 }

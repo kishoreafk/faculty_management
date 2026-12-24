@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import api from '../utils/api';
+import Modal from '../components/Modal';
 
 export default function AdminUserDetail() {
   const { id } = useParams();
@@ -206,43 +207,44 @@ export default function AdminUserDetail() {
         </div>
       </div>
 
-      {showPasswordModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center">
-          <div className="bg-white rounded-lg p-6 w-96">
-            <h3 className="text-xl font-semibold mb-4">Change Password</h3>
-            <input
-              type="password"
-              placeholder="New Password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-4 py-2 border rounded mb-4"
-            />
-            <label className="flex items-center mb-4">
-              <input
-                type="checkbox"
-                checked={forceReset}
-                onChange={(e) => setForceReset(e.target.checked)}
-                className="mr-2"
-              />
-              Force password reset on next login
-            </label>
-            <div className="flex gap-2">
-              <button
-                onClick={handleChangePassword}
-                className="flex-1 px-4 py-2 bg-blue-600 text-white rounded"
-              >
-                Update
-              </button>
-              <button
-                onClick={() => setShowPasswordModal(false)}
-                className="flex-1 px-4 py-2 bg-gray-300 rounded"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
+      <Modal
+        open={showPasswordModal}
+        onOpenChange={setShowPasswordModal}
+        title="Change Password"
+        titleClassName="text-xl font-semibold"
+        maxWidthClassName="max-w-sm"
+      >
+        <input
+          type="password"
+          placeholder="New Password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          className="w-full px-4 py-2 border rounded mb-4 focus:outline-none focus:ring-2 focus:ring-blue-500"
+        />
+        <label className="flex items-center mb-4">
+          <input
+            type="checkbox"
+            checked={forceReset}
+            onChange={(e) => setForceReset(e.target.checked)}
+            className="mr-2"
+          />
+          Force password reset on next login
+        </label>
+        <div className="flex gap-2">
+          <button
+            onClick={handleChangePassword}
+            className="flex-1 px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+          >
+            Update
+          </button>
+          <button
+            onClick={() => setShowPasswordModal(false)}
+            className="flex-1 px-4 py-2 bg-gray-300 rounded hover:bg-gray-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+          >
+            Cancel
+          </button>
         </div>
-      )}
+      </Modal>
     </div>
   );
 }
