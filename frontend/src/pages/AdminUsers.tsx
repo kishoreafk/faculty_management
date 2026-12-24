@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import axios from 'axios';
 import api from '../utils/api';
 import { FormCheckbox, FormField, FormSelect } from '../components/form';
 
@@ -22,33 +23,49 @@ export default function AdminUsers() {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [query, setQuery] = useState('');
+  const [submittedQuery, setSubmittedQuery] = useState('');
+  const [refreshKey, setRefreshKey] = useState(0);
   const [status, setStatus] = useState('active');
   const [role, setRole] = useState('');
   const [loading, setLoading] = useState(false);
   const [selectedUsers, setSelectedUsers] = useState<number[]>([]);
 
   useEffect(() => {
-    fetchUsers();
-  }, [page, status, role]);
+    const controller = new AbortController();
 
-  const fetchUsers = async () => {
-    setLoading(true);
-    try {
-      const { data } = await api.get('/admin/users', {
-        params: { query, status, role, page, pageSize: 25 }
-      });
-      setUsers(data.items);
-      setTotal(data.total);
-    } catch (error) {
-      console.error('Failed to fetch users', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+    const fetchUsers = async () => {
+      setLoading(true);
+      try {
+        const { data } = await api.get('/admin/users', {
+          params: { query: submittedQuery, status, role, page, pageSize: 25 },
+          signal: controller.signal
+        });
+        if (!controller.signal.aborted) {
+          setUsers(data.items);
+          setTotal(data.total);
+        }
+      } catch (error) {
+        if (axios.isCancel(error)) return;
+        console.error('Failed to fetch users', error);
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    };
+
+    fetchUsers();
+
+    return () => controller.abort();
+  }, [page, status, role, submittedQuery, refreshKey]);
 
   const handleSearch = () => {
-    setPage(1);
-    fetchUsers();
+    if (page === 1 && submittedQuery === query) {
+      setRefreshKey((k) => k + 1);
+    } else {
+      setSubmittedQuery(query);
+      setPage(1);
+    }
   };
 
   const handleDelete = async (id: number) => {
@@ -56,7 +73,7 @@ export default function AdminUsers() {
     const reason = prompt('Reason for deletion:');
     try {
       await api.delete(`/admin/users/${id}`, { data: { reason } });
-      fetchUsers();
+      setRefreshKey((k) => k + 1);
     } catch (error) {
       alert('Failed to delete user');
     }
@@ -65,7 +82,7 @@ export default function AdminUsers() {
   const handleRestore = async (id: number) => {
     try {
       await api.post(`/admin/users/${id}/restore`);
-      fetchUsers();
+      setRefreshKey((k) => k + 1);
     } catch (error) {
       alert('Failed to restore user');
     }
@@ -88,7 +105,7 @@ export default function AdminUsers() {
     try {
       await api.post('/admin/users/bulk-delete', { ids: selectedUsers, reason });
       setSelectedUsers([]);
-      fetchUsers();
+      setRefreshKey((k) => k + 1);
     } catch (error) {
       alert('Failed to delete users');
     }
@@ -100,7 +117,7 @@ export default function AdminUsers() {
     try {
       await api.delete(`/admin/users/${id}/permanent`, { data: { reason } });
       alert('User permanently deleted from database');
-      fetchUsers();
+      setRefreshKey((k) => k + 1);
     } catch (error: any) {
       alert(error.response?.data?.error || 'Failed to permanently delete user');
     }
@@ -114,7 +131,7 @@ export default function AdminUsers() {
       await api.post('/admin/users/bulk-permanent-delete', { ids: selectedUsers, reason });
       alert('Users permanently deleted from database');
       setSelectedUsers([]);
-      fetchUsers();
+      setRefreshKey((k) => k + 1);
     } catch (error: any) {
       alert(error.response?.data?.error || 'Failed to permanently delete users');
     }
@@ -125,7 +142,7 @@ export default function AdminUsers() {
     try {
       await api.post(`/admin/users/${id}/approve`);
       alert('User approved successfully');
-      fetchUsers();
+      setRefreshKey((k) => k + 1);
       window.dispatchEvent(new Event('notificationUpdate'));
     } catch (error: any) {
       alert(error.response?.data?.error || 'Failed to approve user');
@@ -138,7 +155,7 @@ export default function AdminUsers() {
     try {
       await api.post(`/admin/users/${id}/reject`, { reason });
       alert('User registration rejected');
-      fetchUsers();
+      setRefreshKey((k) => k + 1);
       window.dispatchEvent(new Event('notificationUpdate'));
     } catch (error: any) {
       alert(error.response?.data?.error || 'Failed to reject user');
@@ -152,7 +169,7 @@ export default function AdminUsers() {
       await api.post('/admin/users/bulk-approve', { ids: selectedUsers });
       alert('Users approved successfully');
       setSelectedUsers([]);
-      fetchUsers();
+      setRefreshKey((k) => k + 1);
       window.dispatchEvent(new Event('notificationUpdate'));
     } catch (error: any) {
       alert(error.response?.data?.error || 'Failed to approve users');
