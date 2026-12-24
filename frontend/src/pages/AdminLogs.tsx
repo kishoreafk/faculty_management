@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
-import { motion } from 'framer-motion';
 import api from '../utils/api';
 import { formatDateTime } from '../utils/dateFormat';
 import { useNavigate } from 'react-router-dom';
+import DataTable, { RowActionButton, type DataTableColumn } from '../components/DataTable';
 import { FormField, FormSelect } from '../components/form';
 
 export default function AdminLogs() {
@@ -114,61 +114,79 @@ export default function AdminLogs() {
         </div>
 
         <div className="bg-white rounded-lg shadow overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead className="bg-gray-50">
-                <tr>
-                  <th className="px-6 py-3 text-left text-sm font-medium">Timestamp</th>
-                  <th className="px-6 py-3 text-left text-sm font-medium">Admin</th>
-                  <th className="px-6 py-3 text-left text-sm font-medium">Action</th>
-                  <th className="px-6 py-3 text-left text-sm font-medium">Resource</th>
-                  <th className="px-6 py-3 text-left text-sm font-medium">Details</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {logs.items.map((log: any) => (
-                  <motion.tr
-                    key={log.id}
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                  >
-                    <td className="px-6 py-4 text-sm">
-                      {formatDateTime(log.created_at)}
-                    </td>
-                    <td className="px-6 py-4">
+          <DataTable
+            caption="Admin activity logs"
+            data={logs.items}
+            getRowKey={(log: any) => log.id}
+            animateRows
+            tableClassName="w-full"
+            theadClassName="bg-gray-50"
+            tbodyClassName="divide-y"
+            defaultHeaderClassName="px-6 py-3 text-left text-sm font-medium"
+            defaultCellClassName="px-6 py-4"
+            rowClassName=""
+            columns={
+              [
+                {
+                  id: 'timestamp',
+                  header: 'Timestamp',
+                  cellClassName: 'px-6 py-4 text-sm',
+                  render: (log) => formatDateTime(log.created_at),
+                },
+                {
+                  id: 'admin',
+                  header: 'Admin',
+                  render: (log) => (
+                    <>
                       <div className="font-medium">{log.admin_name}</div>
                       <div className="text-sm text-gray-500">{log.admin_email}</div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <span className={`font-medium ${getActionColor(log.action_type)}`}>
-                        {log.action_type}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 text-sm">
+                    </>
+                  ),
+                },
+                {
+                  id: 'action',
+                  header: 'Action',
+                  render: (log) => (
+                    <span className={`font-medium ${getActionColor(log.action_type)}`}>
+                      {log.action_type}
+                    </span>
+                  ),
+                },
+                {
+                  id: 'resource',
+                  header: 'Resource',
+                  cellClassName: 'px-6 py-4 text-sm',
+                  render: (log) => (
+                    <>
                       <div>{log.resource_type}</div>
                       <div className="text-gray-500">ID: {log.resource_id}</div>
-                    </td>
-                    <td className="px-6 py-4">
-                      {(log.resource_type === 'leave_application' || log.resource_type === 'product_request') && log.resource_id && (
-                        <button
-                          onClick={() => {
-                            if (log.resource_type === 'leave_application') {
-                              navigate('/admin/leave-log');
-                            } else if (log.resource_type === 'product_request') {
-                              navigate('/admin/product-log');
-                            }
-                          }}
-                          className="text-blue-600 hover:underline text-sm"
-                        >
-                          View Details
-                        </button>
-                      )}
-                    </td>
-                  </motion.tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                    </>
+                  ),
+                },
+                {
+                  id: 'details',
+                  header: 'Details',
+                  render: (log) =>
+                    (log.resource_type === 'leave_application' || log.resource_type === 'product_request') &&
+                    log.resource_id ? (
+                      <RowActionButton
+                        ariaLabel={`View details for ${log.action_type} on ${log.resource_type} #${log.resource_id}`}
+                        onClick={() => {
+                          if (log.resource_type === 'leave_application') {
+                            navigate('/admin/leave-log');
+                          } else if (log.resource_type === 'product_request') {
+                            navigate('/admin/product-log');
+                          }
+                        }}
+                        className="text-blue-600 hover:underline text-sm"
+                      >
+                        View Details
+                      </RowActionButton>
+                    ) : null,
+                },
+              ] satisfies DataTableColumn<any>[]
+            }
+          />
 
           <div className="px-6 py-4 border-t flex justify-between items-center">
             <div className="text-sm text-gray-600">

@@ -4,12 +4,11 @@ import { motion } from 'framer-motion';
 import { Package, Plus } from 'lucide-react';
 import api from '../utils/api';
 import { formatDate, formatDateTime } from '../utils/dateFormat';
-import { useToast } from '../components/ToastProvider';
+import DataTable, { RowActionButton, type DataTableColumn } from '../components/DataTable';
 import { FormField, FormTextarea } from '../components/form';
 
 export default function ProductRequests() {
-  const toast = useToast();
-  const [requests, setRequests] = useState([]);
+  const [requests, setRequests] = useState<any[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [selectedRequest, setSelectedRequest] = useState<any>(null);
   const { register, handleSubmit, reset } = useForm();
@@ -126,30 +125,44 @@ export default function ProductRequests() {
         )}
 
         <div className="bg-white rounded-lg shadow overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-gray-200">
-              <thead className="bg-gray-50">
-                <tr>
-                  <th className="px-3 sm:px-6 py-3 text-left text-xs sm:text-sm font-medium text-gray-700">Item</th>
-                  <th className="px-3 sm:px-6 py-3 text-left text-xs sm:text-sm font-medium text-gray-700">Qty</th>
-                  <th className="px-3 sm:px-6 py-3 text-left text-xs sm:text-sm font-medium text-gray-700">Status</th>
-                  <th className="px-3 sm:px-6 py-3 text-left text-xs sm:text-sm font-medium text-gray-700 hidden md:table-cell">Admin Response</th>
-                  <th className="px-3 sm:px-6 py-3 text-left text-xs sm:text-sm font-medium text-gray-700 hidden lg:table-cell">Date</th>
-                  <th className="px-3 sm:px-6 py-3 text-left text-xs sm:text-sm font-medium text-gray-700">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="bg-white divide-y divide-gray-200">
-                {requests.map((req: any) => (
-                  <tr key={req.id} className="hover:bg-gray-50">
-                    <td className="px-3 sm:px-6 py-3 sm:py-4">
+          <DataTable
+            caption="My product requests"
+            data={requests}
+            getRowKey={(req) => req.id}
+            tableClassName="min-w-full divide-y divide-gray-200"
+            theadClassName="bg-gray-50"
+            tbodyClassName="bg-white divide-y divide-gray-200"
+            defaultHeaderClassName="px-3 sm:px-6 py-3 text-left text-xs sm:text-sm font-medium text-gray-700"
+            defaultCellClassName="px-3 sm:px-6 py-3 sm:py-4"
+            emptyState={
+              <div className="text-center py-8 text-gray-500 text-sm">No product requests yet</div>
+            }
+            columns={
+              [
+                {
+                  id: 'item',
+                  header: 'Item',
+                  render: (req) => (
+                    <>
                       <div className="font-medium text-sm">{req.item_name}</div>
                       <div className="text-xs text-gray-500 mt-1">{req.reason}</div>
                       <div className="text-xs text-muted-aa mt-1 lg:hidden">
                         {formatDate(req.created_at)}
                       </div>
-                    </td>
-                    <td className="px-3 sm:px-6 py-3 sm:py-4 text-sm font-medium">{req.quantity}</td>
-                    <td className="px-3 sm:px-6 py-3 sm:py-4">
+                    </>
+                  ),
+                },
+                {
+                  id: 'quantity',
+                  header: 'Qty',
+                  cellClassName: 'px-3 sm:px-6 py-3 sm:py-4 text-sm font-medium',
+                  render: (req) => req.quantity,
+                },
+                {
+                  id: 'status',
+                  header: 'Status',
+                  render: (req) => (
+                    <>
                       <span className={`inline-flex px-2 py-1 rounded text-xs font-medium ${getStatusColor(req.status)}`}>
                         {req.status}
                       </span>
@@ -159,46 +172,61 @@ export default function ProductRequests() {
                           <div>{req.admin_reason}</div>
                         </div>
                       )}
-                    </td>
-                    <td className="px-3 sm:px-6 py-3 sm:py-4 hidden md:table-cell">
-                      {req.admin_reason ? (
-                        <div className="text-sm">
-                          <div className="font-medium">{req.admin_name}</div>
-                          <div className="text-gray-600">{req.admin_reason}</div>
-                        </div>
-                      ) : (
-                        <span className="text-muted-aa text-sm">-</span>
-                      )}
-                    </td>
-                    <td className="px-3 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-gray-500 hidden lg:table-cell">
-                      {formatDate(req.created_at)}
-                    </td>
-                    <td className="px-3 sm:px-6 py-3 sm:py-4">
-                      <div className="flex gap-2">
-                        <button
-                          onClick={() => viewDetails(req)}
-                          className="text-blue-600 hover:underline text-sm"
-                        >
-                          View
-                        </button>
-                        {req.status === 'PENDING' && (
-                          <button
-                            onClick={() => deleteRequest(req.id)}
-                            className="text-red-600 hover:underline text-sm"
-                          >
-                            Delete
-                          </button>
-                        )}
+                    </>
+                  ),
+                },
+                {
+                  id: 'adminResponse',
+                  header: 'Admin Response',
+                  headerClassName:
+                    'px-3 sm:px-6 py-3 text-left text-xs sm:text-sm font-medium text-gray-700 hidden md:table-cell',
+                  cellClassName: 'px-3 sm:px-6 py-3 sm:py-4 hidden md:table-cell',
+                  render: (req) =>
+                    req.admin_reason ? (
+                      <div className="text-sm">
+                        <div className="font-medium">{req.admin_name}</div>
+                        <div className="text-gray-600">{req.admin_reason}</div>
                       </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {requests.length === 0 && (
-            <div className="text-center py-8 text-gray-500 text-sm">No product requests yet</div>
-          )}
+                    ) : (
+                      <span className="text-gray-400 text-sm">-</span>
+                    ),
+                },
+                {
+                  id: 'date',
+                  header: 'Date',
+                  headerClassName:
+                    'px-3 sm:px-6 py-3 text-left text-xs sm:text-sm font-medium text-gray-700 hidden lg:table-cell',
+                  cellClassName:
+                    'px-3 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-gray-500 hidden lg:table-cell',
+                  render: (req) => formatDate(req.created_at),
+                },
+                {
+                  id: 'actions',
+                  header: 'Actions',
+                  render: (req) => (
+                    <div className="flex items-center gap-1">
+                      <RowActionButton
+                        ariaLabel={`View ${req.item_name}`}
+                        onClick={() => viewDetails(req)}
+                        className="text-blue-600 hover:underline text-sm"
+                      >
+                        View
+                      </RowActionButton>
+                      {req.status === 'PENDING' && (
+                        <RowActionButton
+                          ariaLabel={`Delete ${req.item_name}`}
+                          onClick={() => deleteRequest(req.id)}
+                          className="text-red-600 hover:underline text-sm"
+                        >
+                          Delete
+                        </RowActionButton>
+                      )}
+                    </div>
+                  ),
+                },
+              ] satisfies DataTableColumn<any>[]
+            }
+          />
         </div>
       </div>
 

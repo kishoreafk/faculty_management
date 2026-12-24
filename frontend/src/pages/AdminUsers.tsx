@@ -1,8 +1,7 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
 import api from '../utils/api';
-import LoadingIndicator from '../components/LoadingIndicator';
-import { useToast } from '../components/ToastProvider';
+import DataTable, { RowActionButton, type DataTableColumn } from '../components/DataTable';
 import { FormCheckbox, FormField, FormSelect } from '../components/form';
 
 interface User {
@@ -262,132 +261,175 @@ export default function AdminUsers() {
       ) : (
         <>
           <div className="bg-white rounded-lg shadow overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-200">
-                <thead className="bg-gray-50">
-                  <tr>
-                    <th className="px-3 sm:px-4 py-3 text-left">
+            <DataTable
+              caption="User accounts"
+              data={users}
+              getRowKey={(user) => user.id}
+              tableClassName="min-w-full divide-y divide-gray-200"
+              theadClassName="bg-gray-50"
+              tbodyClassName="bg-white divide-y divide-gray-200"
+              defaultHeaderClassName="px-3 sm:px-4 py-3 text-left text-xs sm:text-sm font-medium text-gray-700"
+              defaultCellClassName="px-3 sm:px-4 py-3"
+              rowClassName={(user) => `hover:bg-gray-50 ${!user.approved ? 'bg-yellow-50' : ''}`}
+              columns={
+                [
+                  {
+                    id: 'select',
+                    headerClassName: 'px-3 sm:px-4 py-3 text-left',
+                    header: (
                       <FormCheckbox
                         label="Select all users"
                         hideLabel
-                        onChange={(e) => setSelectedUsers(e.target.checked ? users.map(u => u.id) : [])}
+                        onChange={(e) =>
+                          setSelectedUsers(e.target.checked ? users.map((u) => u.id) : [])
+                        }
                         checked={selectedUsers.length === users.length && users.length > 0}
                         className="rounded"
                       />
-                    </th>
-                    <th className="px-3 sm:px-4 py-3 text-left text-xs sm:text-sm font-medium text-gray-700">Name</th>
-                    <th className="px-3 sm:px-4 py-3 text-left text-xs sm:text-sm font-medium text-gray-700 hidden md:table-cell">Email</th>
-                    <th className="px-3 sm:px-4 py-3 text-left text-xs sm:text-sm font-medium text-gray-700">Role</th>
-                    <th className="px-3 sm:px-4 py-3 text-left text-xs sm:text-sm font-medium text-gray-700 hidden lg:table-cell">Department</th>
-                    <th className="px-3 sm:px-4 py-3 text-center text-xs sm:text-sm font-medium text-gray-700 hidden xl:table-cell">Pending</th>
-                    <th className="px-3 sm:px-4 py-3 text-center text-xs sm:text-sm font-medium text-gray-700">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="bg-white divide-y divide-gray-200">
-                  {users.map((user) => (
-                    <tr key={user.id} className={`hover:bg-gray-50 ${!user.approved ? 'bg-yellow-50' : ''}`}>
-                      <td className="px-3 sm:px-4 py-3">
-                        <FormCheckbox
-                          label={`Select ${user.name}`}
-                          hideLabel
-                          checked={selectedUsers.includes(user.id)}
-                          onChange={() => toggleSelect(user.id)}
-                          className="rounded"
-                        />
-                      </td>
-                      <td className="px-3 sm:px-4 py-3">
-                        <div className="flex items-center gap-2">
-                          <div>
-                            <div className="text-sm font-medium text-gray-900">{user.name}</div>
-                            <div className="text-xs text-gray-500 md:hidden">{user.email}</div>
-                          </div>
-                          {!user.approved && (
-                            <span className="inline-flex px-2 py-1 bg-yellow-200 text-yellow-800 rounded text-xs font-bold">
-                              PENDING
-                            </span>
-                          )}
+                    ),
+                    render: (user) => (
+                      <FormCheckbox
+                        label={`Select ${user.name}`}
+                        hideLabel
+                        checked={selectedUsers.includes(user.id)}
+                        onChange={() => toggleSelect(user.id)}
+                        className="rounded"
+                      />
+                    ),
+                  },
+                  {
+                    id: 'name',
+                    header: 'Name',
+                    render: (user) => (
+                      <div className="flex items-center gap-2">
+                        <div>
+                          <div className="text-sm font-medium text-gray-900">{user.name}</div>
+                          <div className="text-xs text-gray-500 md:hidden">{user.email}</div>
                         </div>
-                      </td>
-                      <td className="px-3 sm:px-4 py-3 text-sm hidden md:table-cell">{user.email}</td>
-                      <td className="px-3 sm:px-4 py-3">
-                        <span className="inline-flex px-2 py-1 bg-blue-100 text-blue-800 rounded text-xs font-medium">
-                          {user.role_name}
-                        </span>
-                      </td>
-                      <td className="px-3 sm:px-4 py-3 text-sm hidden lg:table-cell">{user.department}</td>
-                      <td className="px-3 sm:px-4 py-3 text-center hidden xl:table-cell">
-                        <div className="flex gap-1 justify-center">
-                          {user.pending_leave_count > 0 && (
-                            <span className="px-2 py-1 bg-yellow-100 text-yellow-800 rounded text-xs">
-                              L:{user.pending_leave_count}
-                            </span>
-                          )}
-                          {user.pending_product_count > 0 && (
-                            <span className="px-2 py-1 bg-orange-100 text-orange-800 rounded text-xs">
-                              P:{user.pending_product_count}
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-3 sm:px-4 py-3">
-                        <div className="flex flex-col sm:flex-row gap-1 sm:gap-2 justify-center">
-                          {!user.approved ? (
-                            <>
-                              <button
-                                onClick={() => handleApprove(user.id)}
-                                className="btn btn-success px-2 sm:px-3 py-1 text-xs whitespace-nowrap"
-                              >
-                                Approve
-                              </button>
-                              <button
-                                onClick={() => handleReject(user.id)}
-                                className="btn btn-danger px-2 sm:px-3 py-1 text-xs whitespace-nowrap"
-                              >
-                                Reject
-                              </button>
-                            </>
-                          ) : user.deleted ? (
-                            <button
-                              onClick={() => handleRestore(user.id)}
-                              className="btn btn-success px-2 sm:px-3 py-1 text-xs whitespace-nowrap"
+                        {!user.approved && (
+                          <span className="inline-flex px-2 py-1 bg-yellow-200 text-yellow-800 rounded text-xs font-bold">
+                            PENDING
+                          </span>
+                        )}
+                      </div>
+                    ),
+                  },
+                  {
+                    id: 'email',
+                    header: 'Email',
+                    headerClassName:
+                      'px-3 sm:px-4 py-3 text-left text-xs sm:text-sm font-medium text-gray-700 hidden md:table-cell',
+                    cellClassName: 'px-3 sm:px-4 py-3 text-sm hidden md:table-cell',
+                    render: (user) => user.email,
+                  },
+                  {
+                    id: 'role',
+                    header: 'Role',
+                    render: (user) => (
+                      <span className="inline-flex px-2 py-1 bg-blue-100 text-blue-800 rounded text-xs font-medium">
+                        {user.role_name}
+                      </span>
+                    ),
+                  },
+                  {
+                    id: 'department',
+                    header: 'Department',
+                    headerClassName:
+                      'px-3 sm:px-4 py-3 text-left text-xs sm:text-sm font-medium text-gray-700 hidden lg:table-cell',
+                    cellClassName: 'px-3 sm:px-4 py-3 text-sm hidden lg:table-cell',
+                    render: (user) => user.department,
+                  },
+                  {
+                    id: 'pending',
+                    header: 'Pending',
+                    headerClassName:
+                      'px-3 sm:px-4 py-3 text-center text-xs sm:text-sm font-medium text-gray-700 hidden xl:table-cell',
+                    cellClassName: 'px-3 sm:px-4 py-3 text-center hidden xl:table-cell',
+                    render: (user) => (
+                      <div className="flex gap-1 justify-center">
+                        {user.pending_leave_count > 0 && (
+                          <span className="px-2 py-1 bg-yellow-100 text-yellow-800 rounded text-xs">
+                            L:{user.pending_leave_count}
+                          </span>
+                        )}
+                        {user.pending_product_count > 0 && (
+                          <span className="px-2 py-1 bg-orange-100 text-orange-800 rounded text-xs">
+                            P:{user.pending_product_count}
+                          </span>
+                        )}
+                      </div>
+                    ),
+                  },
+                  {
+                    id: 'actions',
+                    header: 'Actions',
+                    headerClassName:
+                      'px-3 sm:px-4 py-3 text-center text-xs sm:text-sm font-medium text-gray-700',
+                    render: (user) => (
+                      <div className="flex flex-col sm:flex-row gap-1 sm:gap-2 justify-center">
+                        {!user.approved ? (
+                          <>
+                            <RowActionButton
+                              ariaLabel={`Approve ${user.name}`}
+                              onClick={() => handleApprove(user.id)}
+                              className="px-2 sm:px-3 py-1 bg-green-600 text-white rounded text-xs whitespace-nowrap"
                             >
-                              Restore
-                            </button>
-                          ) : (
-                            <>
-                              <button
-                                onClick={() => window.location.href = `/admin/users/${user.id}`}
-                                className="btn btn-primary px-2 sm:px-3 py-1 text-xs whitespace-nowrap"
-                              >
-                                View
-                              </button>
-                              <button
-                                onClick={() => handleForceLogout(user.id)}
-                                className="btn btn-warning px-2 sm:px-3 py-1 text-xs whitespace-nowrap hidden sm:inline-flex"
-                              >
-                                Logout
-                              </button>
-                              <button
-                                onClick={() => handleDelete(user.id)}
-                                className="btn btn-danger px-2 sm:px-3 py-1 text-xs whitespace-nowrap"
-                              >
-                                Delete
-                              </button>
-                              <button
-                                onClick={() => handlePermanentDelete(user.id)}
-                                className="px-2 sm:px-3 py-1 bg-black text-white rounded-lg text-xs whitespace-nowrap"
-                              >
-                                Permanent
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                              Approve
+                            </RowActionButton>
+                            <RowActionButton
+                              ariaLabel={`Reject ${user.name}`}
+                              onClick={() => handleReject(user.id)}
+                              className="px-2 sm:px-3 py-1 bg-red-600 text-white rounded text-xs whitespace-nowrap"
+                            >
+                              Reject
+                            </RowActionButton>
+                          </>
+                        ) : user.deleted ? (
+                          <RowActionButton
+                            ariaLabel={`Restore ${user.name}`}
+                            onClick={() => handleRestore(user.id)}
+                            className="px-2 sm:px-3 py-1 bg-green-600 text-white rounded text-xs whitespace-nowrap"
+                          >
+                            Restore
+                          </RowActionButton>
+                        ) : (
+                          <>
+                            <RowActionButton
+                              ariaLabel={`View ${user.name}`}
+                              onClick={() => (window.location.href = `/admin/users/${user.id}`)}
+                              className="px-2 sm:px-3 py-1 bg-blue-600 text-white rounded text-xs whitespace-nowrap"
+                            >
+                              View
+                            </RowActionButton>
+                            <RowActionButton
+                              ariaLabel={`Force logout ${user.name}`}
+                              onClick={() => handleForceLogout(user.id)}
+                              className="px-2 sm:px-3 py-1 bg-orange-600 text-white rounded text-xs whitespace-nowrap hidden sm:inline-flex"
+                            >
+                              Logout
+                            </RowActionButton>
+                            <RowActionButton
+                              ariaLabel={`Delete ${user.name}`}
+                              onClick={() => handleDelete(user.id)}
+                              className="px-2 sm:px-3 py-1 bg-red-600 text-white rounded text-xs whitespace-nowrap"
+                            >
+                              Delete
+                            </RowActionButton>
+                            <RowActionButton
+                              ariaLabel={`Permanent delete ${user.name}`}
+                              onClick={() => handlePermanentDelete(user.id)}
+                              className="px-2 sm:px-3 py-1 bg-black text-white rounded text-xs whitespace-nowrap"
+                            >
+                              Permanent
+                            </RowActionButton>
+                          </>
+                        )}
+                      </div>
+                    ),
+                  },
+                ] satisfies DataTableColumn<User>[]
+              }
+            />
           </div>
 
           <div className="mt-4 flex flex-col sm:flex-row justify-between items-center gap-3">

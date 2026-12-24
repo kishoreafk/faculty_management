@@ -1,8 +1,7 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import api from '../utils/api';
-import LoadingIndicator from '../components/LoadingIndicator';
-import { useToast } from '../components/ToastProvider';
+import DataTable, { RowActionButton, type DataTableColumn } from '../components/DataTable';
 import { FormField, FormSelect } from '../components/form';
 
 interface Faculty {
@@ -146,24 +145,37 @@ export default function AdminLeaveBalance() {
 
         {!loading && balances.length > 0 && (
           <div className="bg-white rounded-lg shadow-lg overflow-hidden">
-            <table className="w-full">
-              <thead className="bg-gray-50">
-                <tr>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Leave Type</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Code</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Balance</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Reserved</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Available</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-200">
-                {balances.map(balance => (
-                  <tr key={balance.leave_type_id}>
-                    <td className="px-6 py-4 whitespace-nowrap">{balance.name}</td>
-                    <td className="px-6 py-4 whitespace-nowrap">{balance.code}</td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      {editMode === balance.leave_type_id ? (
+            <DataTable
+              caption={
+                selectedFacultyData
+                  ? `Leave balances for ${selectedFacultyData.name}`
+                  : 'Faculty leave balances'
+              }
+              data={balances}
+              getRowKey={(balance) => balance.leave_type_id}
+              tableClassName="w-full"
+              theadClassName="bg-gray-50"
+              tbodyClassName="divide-y divide-gray-200"
+              defaultHeaderClassName="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase"
+              defaultCellClassName="px-6 py-4 whitespace-nowrap"
+              rowClassName=""
+              columns={
+                [
+                  {
+                    id: 'leaveType',
+                    header: 'Leave Type',
+                    render: (balance) => balance.name,
+                  },
+                  {
+                    id: 'code',
+                    header: 'Code',
+                    render: (balance) => balance.code,
+                  },
+                  {
+                    id: 'balance',
+                    header: 'Balance',
+                    render: (balance) =>
+                      editMode === balance.leave_type_id ? (
                         <FormField
                           label={`New balance for ${balance.name}`}
                           hideLabel
@@ -175,50 +187,64 @@ export default function AdminLeaveBalance() {
                         />
                       ) : (
                         balance.balance
-                      )}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap">{balance.reserved}</td>
-                    <td className="px-6 py-4 whitespace-nowrap">{balance.available}</td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      {editMode === balance.leave_type_id ? (
+                      ),
+                  },
+                  {
+                    id: 'reserved',
+                    header: 'Reserved',
+                    render: (balance) => balance.reserved,
+                  },
+                  {
+                    id: 'available',
+                    header: 'Available',
+                    render: (balance) => balance.available,
+                  },
+                  {
+                    id: 'actions',
+                    header: 'Actions',
+                    render: (balance) =>
+                      editMode === balance.leave_type_id ? (
                         <div className="space-y-2">
                           <FormField
                             label={`Reason for updating ${balance.name} balance`}
                             hideLabel
                             type="text"
                             placeholder="Reason (min 10 chars)"
-                            className="form-input px-2 py-1 text-sm"
+                            aria-label={`Reason for updating ${balance.name} balance`}
+                            className="w-full px-2 py-1 border rounded text-sm"
                             value={reason}
                             onChange={(e) => setReason(e.target.value)}
                           />
                           <div className="flex gap-2">
-                            <button
+                            <RowActionButton
+                              ariaLabel={`Save ${balance.name} balance`}
                               onClick={() => handleUpdate(balance.leave_type_id)}
                               className="btn btn-success px-3 py-1 text-sm"
                             >
                               Save
-                            </button>
-                            <button
+                            </RowActionButton>
+                            <RowActionButton
+                              ariaLabel={`Cancel editing ${balance.name} balance`}
                               onClick={() => setEditMode(null)}
                               className="btn btn-neutral px-3 py-1 text-sm"
                             >
                               Cancel
-                            </button>
+                            </RowActionButton>
                           </div>
                         </div>
                       ) : (
-                        <button
+                        <RowActionButton
+                          ariaLabel={`Edit ${balance.name} balance`}
                           onClick={() => handleEdit(balance.leave_type_id, balance.balance)}
                           className="btn btn-primary"
                         >
                           Edit
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                        </RowActionButton>
+                      ),
+                  },
+                ] satisfies DataTableColumn<LeaveBalance>[]
+              }
+            />
           </div>
         )}
       </motion.div>
