@@ -17,6 +17,7 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
 
   const startDate = watch('start_date');
   const endDate = watch('end_date');
+  const leaveCategory = watch('leave_category');
   const selectedLeaveType = watch('leave_type_id');
 
   const isTeachingFaculty = userProfile?.faculty_category === 'Teaching';
@@ -30,12 +31,16 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
 
   useEffect(() => {
     if (startDate && endDate) {
-      const start = new Date(startDate);
-      const end = new Date(endDate);
-      const days = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1;
-      setValue('total_days', days > 0 ? days : 0);
+      if (leaveCategory === 'HALF_DAY') {
+        setValue('total_days', startDate === endDate ? 0.5 : 0);
+      } else {
+        const start = new Date(startDate);
+        const end = new Date(endDate);
+        const days = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+        setValue('total_days', days > 0 ? days : 0);
+      }
     }
-  }, [startDate, endDate]);
+  }, [startDate, endDate, leaveCategory]);
 
   const loadBalances = async () => {
     try {

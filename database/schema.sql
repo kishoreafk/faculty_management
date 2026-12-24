@@ -755,60 +755,65 @@ BEGIN
   DECLARE v_gender_restriction ENUM('ALL','MALE','FEMALE');
   DECLARE v_overlap_count INT;
   
-  SELECT doj, faculty_type_id, gender INTO v_doj, v_faculty_type_id, v_gender FROM faculty WHERE id = p_faculty_id;
-  SET v_service_months = TIMESTAMPDIFF(MONTH, v_doj, CURDATE());
-  
-  SELECT lt.gender_restriction INTO v_gender_restriction FROM leave_types lt WHERE lt.id = p_leave_type_id;
-  
-  IF v_gender_restriction != 'ALL' AND v_gender_restriction != v_gender THEN
-    SET p_result = 'GENDER_NOT_ELIGIBLE';
+  IF p_total_days IS NULL OR p_total_days <= 0 OR p_start_date IS NULL OR p_end_date IS NULL OR p_end_date < p_start_date THEN
+    SET p_result = 'INVALID_DAYS';
     SET p_leave_id = NULL;
   ELSE
-    SELECT lr.min_service_months, lr.probation_excluded INTO v_min_service, v_probation_excluded
-    FROM leave_rules lr
-    WHERE lr.faculty_type_id = v_faculty_type_id AND lr.leave_type_id = p_leave_type_id;
+    SELECT doj, faculty_type_id, gender INTO v_doj, v_faculty_type_id, v_gender FROM faculty WHERE id = p_faculty_id;
+    SET v_service_months = TIMESTAMPDIFF(MONTH, v_doj, CURDATE());
     
-    IF v_probation_excluded = TRUE AND v_service_months < 6 THEN
-      SET p_result = 'PROBATION_PERIOD';
-      SET p_leave_id = NULL;
-    ELSEIF v_service_months < v_min_service THEN
-      SET p_result = 'MIN_SERVICE_NOT_MET';
+    SELECT lt.gender_restriction INTO v_gender_restriction FROM leave_types lt WHERE lt.id = p_leave_type_id;
+    
+    IF v_gender_restriction != 'ALL' AND v_gender_restriction != v_gender THEN
+      SET p_result = 'GENDER_NOT_ELIGIBLE';
       SET p_leave_id = NULL;
     ELSE
-      SELECT COUNT(*) INTO v_overlap_count
-      FROM leave_applications
-      WHERE faculty_id = p_faculty_id
-        AND status IN ('PENDING', 'APPROVED')
-        AND (
-          (p_start_date BETWEEN start_date AND end_date) OR
-          (p_end_date BETWEEN start_date AND end_date) OR
-          (start_date BETWEEN p_start_date AND p_end_date)
-        );
+      SELECT lr.min_service_months, lr.probation_excluded INTO v_min_service, v_probation_excluded
+      FROM leave_rules lr
+      WHERE lr.faculty_type_id = v_faculty_type_id AND lr.leave_type_id = p_leave_type_id;
       
-      IF v_overlap_count > 0 THEN
-        SET p_result = 'OVERLAPPING_LEAVE';
+      IF v_probation_excluded = TRUE AND v_service_months < 6 THEN
+        SET p_result = 'PROBATION_PERIOD';
+        SET p_leave_id = NULL;
+      ELSEIF v_service_months < v_min_service THEN
+        SET p_result = 'MIN_SERVICE_NOT_MET';
         SET p_leave_id = NULL;
       ELSE
-        SELECT balance, reserved INTO v_balance, v_reserved
-        FROM leave_balances
-        WHERE faculty_id = p_faculty_id 
-          AND leave_type_id = p_leave_type_id 
-          AND year = YEAR(CURDATE());
+        SELECT COUNT(*) INTO v_overlap_count
+        FROM leave_applications
+        WHERE faculty_id = p_faculty_id
+          AND status IN ('PENDING', 'APPROVED')
+          AND (
+            (p_start_date BETWEEN start_date AND end_date) OR
+            (p_end_date BETWEEN start_date AND end_date) OR
+            (start_date BETWEEN p_start_date AND p_end_date)
+          );
         
-        IF (v_balance - v_reserved) >= p_total_days THEN
-          INSERT INTO leave_applications (faculty_id, leave_type_id, start_date, end_date, total_days, reason, leave_category, is_during_exam, contact_during_leave, remarks, attachments)
-          VALUES (p_faculty_id, p_leave_type_id, p_start_date, p_end_date, p_total_days, p_reason, p_leave_category, p_is_during_exam, p_contact, p_remarks, p_attachments);
-          
-          SET p_leave_id = LAST_INSERT_ID();
-          
-          UPDATE leave_balances 
-          SET reserved = reserved + p_total_days
-          WHERE faculty_id = p_faculty_id AND leave_type_id = p_leave_type_id AND year = YEAR(CURDATE());
-          
-          SET p_result = 'SUCCESS';
-        ELSE
-          SET p_result = 'INSUFFICIENT_BALANCE';
+        IF v_overlap_count > 0 THEN
+          SET p_result = 'OVERLAPPING_LEAVE';
           SET p_leave_id = NULL;
+        ELSE
+          SELECT balance, reserved INTO v_balance, v_reserved
+          FROM leave_balances
+          WHERE faculty_id = p_faculty_id 
+            AND leave_type_id = p_leave_type_id 
+            AND year = YEAR(CURDATE());
+          
+          IF (v_balance - v_reserved) >= p_total_days THEN
+            INSERT INTO leave_applications (faculty_id, leave_type_id, start_date, end_date, total_days, reason, leave_category, is_during_exam, contact_during_leave, remarks, attachments)
+            VALUES (p_faculty_id, p_leave_type_id, p_start_date, p_end_date, p_total_days, p_reason, p_leave_category, p_is_during_exam, p_contact, p_remarks, p_attachments);
+            
+            SET p_leave_id = LAST_INSERT_ID();
+            
+            UPDATE leave_balances 
+            SET reserved = reserved + p_total_days
+            WHERE faculty_id = p_faculty_id AND leave_type_id = p_leave_type_id AND year = YEAR(CURDATE());
+            
+            SET p_result = 'SUCCESS';
+          ELSE
+            SET p_result = 'INSUFFICIENT_BALANCE';
+            SET p_leave_id = NULL;
+          END IF;
         END IF;
       END IF;
     END IF;
