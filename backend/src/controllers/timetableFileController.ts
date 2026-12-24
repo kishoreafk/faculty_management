@@ -12,6 +12,14 @@ import {
   streamFileToResponse,
   unlinkIfExists,
 } from '../utils/fileUtils.js';
+import {
+  applyDownloadHeaders,
+  applyPreviewHeaders,
+  resolveDownloadMimeType,
+  resolvePreviewMimeType,
+  resolveUploadedMimeType,
+  sanitizeFilename,
+} from '../utils/fileSecurity.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -33,7 +41,8 @@ export const uploadTimetable = async (req: AuthRequest, res: Response) => {
     }
 
     const uuid = crypto.randomUUID();
-    const ext = path.extname(file.originalname);
+    const safeOriginalFilename = sanitizeFilename(file.originalname);
+    const ext = path.extname(safeOriginalFilename).replace(/[^a-zA-Z0-9.]/g, '');
     const storedFilename = `${uuid}_v1${ext}`;
     
     const facultyDir = path.join(UPLOAD_BASE, facultyId.toString(), year || new Date().getFullYear().toString());
@@ -43,13 +52,14 @@ export const uploadTimetable = async (req: AuthRequest, res: Response) => {
     await fs.promises.rename(file.path, finalPath);
     movedToFinal = true;
 
+    const verifiedMimeType = await resolveUploadedMimeType(finalPath, file.mimetype);
     const fileSizeKb = Math.round(file.size / 1024);
 
     const [result] = await pool.execute<ResultSetHeader>(
       `INSERT INTO timetable_files (uploaded_by, original_filename, stored_filename, file_size_kb, 
        mime_type, title, description, year, semester, visibility) 
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [facultyId, file.originalname, storedFilename, fileSizeKb, file.mimetype, 
+      [facultyId, safeOriginalFilename, storedFilename, fileSizeKb, verifiedMimeType, 
        title, description || null, year || null, semester || null, visibility]
     );
     dbInserted = true;
@@ -156,14 +166,15 @@ export const downloadTimetable = async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: 'File not found on disk' });
     }
 
+    const downloadMimeType = await resolveDownloadMimeType(filePath, file.mime_type);
+
     await pool.execute(
       `INSERT INTO timetable_access_logs (file_id, action, performed_by, ip_address, user_agent) 
        VALUES (?, 'DOWNLOAD', ?, ?, ?)`,
       [id, userId, req.ip, req.get('user-agent')]
     );
 
-    res.setHeader('Content-Type', file.mime_type);
-    res.setHeader('Content-Disposition', `attachment; filename="${file.original_filename}"`);
+    applyDownloadHeaders(res, downloadMimeType, file.original_filename);
     
     streamFileToResponse(filePath, res);
   } catch (error: any) {
@@ -206,8 +217,9 @@ export const previewTimetable = async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: 'File not found on disk' });
     }
 
-    if (!file.mime_type.includes('pdf') && !file.mime_type.includes('image')) {
-      return res.status(400).json({ error: 'Preview not available for this file type' });
+    const verifiedMimeType = await resolvePreviewMimeType(filePath, file.mime_type);
+    if (!verifiedMimeType) {
+      return res.status(415).json({ error: 'Preview not available for this file type' });
     }
 
     await pool.execute(
@@ -216,8 +228,7 @@ export const previewTimetable = async (req: AuthRequest, res: Response) => {
       [id, userId, req.ip, req.get('user-agent')]
     );
 
-    res.setHeader('Content-Type', file.mime_type);
-    res.setHeader('Content-Disposition', `inline; filename="${file.original_filename}"`);
+    applyPreviewHeaders(res, verifiedMimeType, file.original_filename);
     
     streamFileToResponse(filePath, res);
   } catch (error: any) {

@@ -4,6 +4,14 @@ import { AuthRequest, invalidateAuthStatusCache } from '../middleware/auth.js';
 import bcrypt from 'bcrypt';
 import { parsePagePagination } from '../utils/pagination.js';
 import { buildContainsLikePattern, buildPrefixLikePattern } from '../utils/searchQuery.js';
+import {
+  canAssignRole,
+  canManageTargetRole,
+  getCallerLiveRole,
+  getTargetUserWithRole,
+  isSameUser,
+  normalizeRole
+} from '../utils/roleHierarchy.js';
 
 const USER_LIST_COLUMNS = `
   f.id, f.employee_id, f.name, f.email, f.role_id, f.faculty_type_id,
@@ -191,12 +199,28 @@ export const createUser = async (req: AuthRequest, res: Response) => {
     console.log('📥 createUser called with body:', { ...req.body, password: '***' });
     const { employee_id, name, email, password, department, designation, joining_date, faculty_type_id, role, gender } = req.body;
     
-    const hashedPassword = await bcrypt.hash(password, 10);
-    
     await connection.beginTransaction();
-    
-    const [roleResult]: any = await connection.execute('SELECT id FROM roles WHERE name = ?', [role || 'FACULTY']);
+
+    const callerRole = await getCallerLiveRole(connection, req.user?.id);
+    if (!callerRole) {
+      await connection.rollback();
+      return res.status(403).json({ error: 'Insufficient permissions' });
+    }
+
+    const requestedRole = normalizeRole(role || 'FACULTY');
+    const [roleResult]: any = await connection.execute('SELECT id, name FROM roles WHERE name = ?', [requestedRole]);
+    if (roleResult.length === 0) {
+      await connection.rollback();
+      return res.status(400).json({ error: 'Invalid role' });
+    }
+
+    if (!canAssignRole(callerRole, roleResult[0].name)) {
+      await connection.rollback();
+      return res.status(403).json({ error: 'Insufficient permissions to assign this role' });
+    }
+
     const role_id = roleResult[0].id;
+    const hashedPassword = await bcrypt.hash(password, 10);
     
     const [result]: any = await connection.execute(
       `INSERT INTO faculty (employee_id, name, email, password_hash, role_id, faculty_type_id, department, designation, doj, gender, approved, created_by_admin)
@@ -212,7 +236,7 @@ export const createUser = async (req: AuthRequest, res: Response) => {
     await connection.execute(
       `INSERT INTO admin_logs (admin_id, action_type, resource_type, resource_id, after_state, ip_address)
        VALUES (?, 'CREATE_USER', 'faculty', ?, ?, ?)`,
-      [req.user!.id, newUserId, JSON.stringify({ email, role }), req.ip]
+      [req.user!.id, newUserId, JSON.stringify({ email, role: roleResult[0].name }), req.ip ?? null]
     );
     
     await connection.commit();
@@ -232,55 +256,76 @@ export const updateUser = async (req: AuthRequest, res: Response) => {
   
   try {
     const { id } = req.params;
-    const { department, designation, faculty_type_id, role } = req.body;
+    const { department, designation, faculty_type_id, role } = req.body || {};
     
     await connection.beginTransaction();
+
+    const callerRole = await getCallerLiveRole(connection, req.user?.id);
+    if (!callerRole) {
+      await connection.rollback();
+      return res.status(403).json({ error: 'Insufficient permissions' });
+    }
     
-    const [oldData]: any = await connection.execute(
-      'SELECT id, role_id, department, designation FROM faculty WHERE id = ? FOR UPDATE',
-      [id]
-    );
+    const targetUser = await getTargetUserWithRole(connection, id, { forUpdate: true });
     
-    if (oldData.length === 0) {
+    if (!targetUser) {
       await connection.rollback();
       return res.status(404).json({ error: 'User not found' });
     }
+
+    if (!canManageTargetRole(callerRole, targetUser.role_name)) {
+      await connection.rollback();
+      return res.status(403).json({ error: 'Insufficient permissions to modify this user' });
+    }
     
-    let role_id = oldData[0].role_id;
-    if (role) {
-      const [roleResult]: any = await connection.execute('SELECT id FROM roles WHERE name = ?', [role]);
+    let role_id = targetUser.role_id;
+    if (role !== undefined && role !== null && role !== '') {
+      const requestedRole = normalizeRole(role);
+      if (isSameUser(req.user?.id, targetUser.id) && requestedRole !== targetUser.role_name) {
+        await connection.rollback();
+        return res.status(403).json({ error: 'Cannot modify your own role' });
+      }
+
+      const [roleResult]: any = await connection.execute('SELECT id, name FROM roles WHERE name = ?', [requestedRole]);
       if (roleResult.length === 0) {
         await connection.rollback();
         return res.status(400).json({ error: 'Invalid role' });
       }
+
+      if (!canAssignRole(callerRole, roleResult[0].name)) {
+        await connection.rollback();
+        return res.status(403).json({ error: 'Insufficient permissions to assign this role' });
+      }
+
       role_id = roleResult[0].id;
     }
 
-    const roleChanged = Number(role_id) !== Number(oldData[0].role_id);
-    
+    const nextDepartment = department !== undefined ? department : targetUser.department;
+    const nextDesignation = designation !== undefined ? designation : targetUser.designation;
+    const nextFacultyTypeId = faculty_type_id !== undefined ? faculty_type_id : targetUser.faculty_type_id;
+    const roleChanged = Number(role_id) !== Number(targetUser.role_id);
+
     if (roleChanged) {
       await connection.execute(
         `UPDATE faculty SET department = ?, designation = ?, faculty_type_id = ?, role_id = ?, token_version = token_version + 1 WHERE id = ?`,
-        [department, designation, faculty_type_id, role_id, id]
+        [nextDepartment, nextDesignation, nextFacultyTypeId, role_id, id]
       );
     } else {
       await connection.execute(
         `UPDATE faculty SET department = ?, designation = ?, faculty_type_id = ?, role_id = ? WHERE id = ?`,
-        [department, designation, faculty_type_id, role_id, id]
+        [nextDepartment, nextDesignation, nextFacultyTypeId, role_id, id]
       );
     }
     
     await connection.execute(
       `INSERT INTO admin_logs (admin_id, action_type, resource_type, resource_id, before_state, after_state, ip_address)
        VALUES (?, 'UPDATE_USER', 'faculty', ?, ?, ?, ?)`,
-      [req.user!.id, id, JSON.stringify({ department: oldData[0].department, designation: oldData[0].designation }), 
-       JSON.stringify({ department, designation }), req.ip]
+      [req.user!.id, id, JSON.stringify({ department: targetUser.department, designation: targetUser.designation }), 
+       JSON.stringify({ department: nextDepartment, designation: nextDesignation }), req.ip ?? null]
     );
     
     await connection.commit();
-    if (roleChanged) {
-      invalidateAuthStatusCache(id);
-    }
+    invalidateAuthStatusCache(id);
     res.json({ message: 'User updated successfully' });
   } catch (error: any) {
     await connection.rollback();
@@ -295,15 +340,26 @@ export const updateCredentials = async (req: AuthRequest, res: Response) => {
   
   try {
     const { id } = req.params;
-    const { password, forceReset, reason } = req.body;
+    const { password, forceReset, reason } = req.body || {};
     
     await connection.beginTransaction();
+
+    const callerRole = await getCallerLiveRole(connection, req.user?.id);
+    if (!callerRole) {
+      await connection.rollback();
+      return res.status(403).json({ error: 'Insufficient permissions' });
+    }
     
-    const [users]: any = await connection.execute('SELECT email FROM faculty WHERE id = ? FOR UPDATE', [id]);
+    const targetUser = await getTargetUserWithRole(connection, id, { forUpdate: true });
     
-    if (users.length === 0) {
+    if (!targetUser) {
       await connection.rollback();
       return res.status(404).json({ error: 'User not found' });
+    }
+
+    if (!canManageTargetRole(callerRole, targetUser.role_name)) {
+      await connection.rollback();
+      return res.status(403).json({ error: 'Insufficient permissions to modify this user' });
     }
     
     if (password) {
@@ -332,7 +388,7 @@ export const updateCredentials = async (req: AuthRequest, res: Response) => {
     await connection.execute(
       `INSERT INTO admin_logs (admin_id, action_type, resource_type, resource_id, reason, ip_address)
        VALUES (?, 'CHANGE_CREDENTIALS', 'faculty', ?, ?, ?)`,
-      [req.user!.id, id, reason || 'Password reset by admin', req.ip]
+      [req.user!.id, id, reason || 'Password reset by admin', req.ip ?? null]
     );
     
     await connection.commit();
@@ -351,17 +407,33 @@ export const deleteUser = async (req: AuthRequest, res: Response) => {
   
   try {
     const { id } = req.params;
-    const { reason } = req.body;
+    const { reason } = req.body || {};
     console.log('📥 deleteUser called for id:', id, 'reason:', reason);
     
     await connection.beginTransaction();
+
+    const callerRole = await getCallerLiveRole(connection, req.user?.id);
+    if (!callerRole) {
+      await connection.rollback();
+      return res.status(403).json({ error: 'Insufficient permissions' });
+    }
     
-    const [users]: any = await connection.execute('SELECT deleted, email, name FROM faculty WHERE id = ? FOR UPDATE', [id]);
+    const targetUser = await getTargetUserWithRole(connection, id, { forUpdate: true });
     
-    if (users.length === 0) {
+    if (!targetUser) {
       console.log('❌ User not found:', id);
       await connection.rollback();
       return res.status(404).json({ error: 'User not found' });
+    }
+
+    if (isSameUser(req.user?.id, targetUser.id)) {
+      await connection.rollback();
+      return res.status(403).json({ error: 'Cannot delete your own account' });
+    }
+
+    if (!canManageTargetRole(callerRole, targetUser.role_name)) {
+      await connection.rollback();
+      return res.status(403).json({ error: 'Insufficient permissions to delete this user' });
     }
     
     await connection.execute('UPDATE faculty SET deleted = TRUE, deleted_at = NOW() WHERE id = ?', [id]);
@@ -370,7 +442,7 @@ export const deleteUser = async (req: AuthRequest, res: Response) => {
     await connection.execute(
       `INSERT INTO admin_logs (admin_id, action_type, resource_type, resource_id, before_state, after_state, reason, ip_address)
        VALUES (?, 'DELETE_USER', 'faculty', ?, ?, ?, ?, ?)`,
-      [req.user!.id, id, JSON.stringify({ deleted: false }), JSON.stringify({ deleted: true }), reason || 'Deleted by admin', req.ip]
+      [req.user!.id, id, JSON.stringify({ deleted: false }), JSON.stringify({ deleted: true }), reason || 'Deleted by admin', req.ip ?? null]
     );
     
     await connection.commit();
@@ -393,13 +465,30 @@ export const restoreUser = async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
     
     await connection.beginTransaction();
+
+    const callerRole = await getCallerLiveRole(connection, req.user?.id);
+    if (!callerRole) {
+      await connection.rollback();
+      return res.status(403).json({ error: 'Insufficient permissions' });
+    }
+
+    const targetUser = await getTargetUserWithRole(connection, id, { forUpdate: true });
+    if (!targetUser) {
+      await connection.rollback();
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    if (!canManageTargetRole(callerRole, targetUser.role_name)) {
+      await connection.rollback();
+      return res.status(403).json({ error: 'Insufficient permissions to restore this user' });
+    }
     
     await connection.execute('UPDATE faculty SET deleted = FALSE, deleted_at = NULL WHERE id = ?', [id]);
     
     await connection.execute(
       `INSERT INTO admin_logs (admin_id, action_type, resource_type, resource_id, after_state, ip_address)
        VALUES (?, 'RESTORE_USER', 'faculty', ?, ?, ?)`,
-      [req.user!.id, id, JSON.stringify({ deleted: false }), req.ip]
+      [req.user!.id, id, JSON.stringify({ deleted: false }), req.ip ?? null]
     );
     
     await connection.commit();
@@ -418,22 +507,42 @@ export const promoteUser = async (req: AuthRequest, res: Response) => {
   
   try {
     const { id } = req.params;
-    const { role } = req.body;
+    const { role } = req.body || {};
     
     await connection.beginTransaction();
+
+    const callerRole = await getCallerLiveRole(connection, req.user?.id);
+    if (!callerRole) {
+      await connection.rollback();
+      return res.status(403).json({ error: 'Insufficient permissions' });
+    }
+
+    const targetUser = await getTargetUserWithRole(connection, id, { forUpdate: true });
+    if (!targetUser) {
+      await connection.rollback();
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    if (isSameUser(req.user?.id, targetUser.id)) {
+      await connection.rollback();
+      return res.status(403).json({ error: 'Cannot modify your own role' });
+    }
+
+    if (!canManageTargetRole(callerRole, targetUser.role_name)) {
+      await connection.rollback();
+      return res.status(403).json({ error: 'Insufficient permissions to modify this user' });
+    }
     
-    const [roleResult]: any = await connection.execute('SELECT id FROM roles WHERE name = ?', [role]);
+    const requestedRole = normalizeRole(role);
+    const [roleResult]: any = await connection.execute('SELECT id, name FROM roles WHERE name = ?', [requestedRole]);
     
     if (roleResult.length === 0) {
       await connection.rollback();
       return res.status(400).json({ error: 'Invalid role' });
     }
-    
-    const [oldData]: any = await connection.execute('SELECT role_id FROM faculty WHERE id = ? FOR UPDATE', [id]);
-
-    if (oldData.length === 0) {
+    if (!canAssignRole(callerRole, roleResult[0].name)) {
       await connection.rollback();
-      return res.status(404).json({ error: 'User not found' });
+      return res.status(403).json({ error: 'Insufficient permissions to assign this role' });
     }
     
     await connection.execute(
@@ -444,7 +553,7 @@ export const promoteUser = async (req: AuthRequest, res: Response) => {
     await connection.execute(
       `INSERT INTO admin_logs (admin_id, action_type, resource_type, resource_id, before_state, after_state, ip_address)
        VALUES (?, 'PROMOTE_USER', 'faculty', ?, ?, ?, ?)`,
-      [req.user!.id, id, JSON.stringify({ role_id: oldData[0].role_id }), JSON.stringify({ role_id: roleResult[0].id }), req.ip]
+      [req.user!.id, id, JSON.stringify({ role_id: targetUser.role_id }), JSON.stringify({ role_id: roleResult[0].id }), req.ip ?? null]
     );
     
     await connection.commit();
@@ -465,6 +574,23 @@ export const forceLogout = async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
     
     await connection.beginTransaction();
+
+    const callerRole = await getCallerLiveRole(connection, req.user?.id);
+    if (!callerRole) {
+      await connection.rollback();
+      return res.status(403).json({ error: 'Insufficient permissions' });
+    }
+
+    const targetUser = await getTargetUserWithRole(connection, id, { forUpdate: true });
+    if (!targetUser) {
+      await connection.rollback();
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    if (!canManageTargetRole(callerRole, targetUser.role_name)) {
+      await connection.rollback();
+      return res.status(403).json({ error: 'Insufficient permissions to log out this user' });
+    }
     
     await connection.execute('UPDATE faculty SET token_version = token_version + 1 WHERE id = ?', [id]);
     await connection.execute('UPDATE auth_tokens SET revoked = TRUE, revoked_at = NOW() WHERE faculty_id = ?', [id]);
@@ -472,7 +598,7 @@ export const forceLogout = async (req: AuthRequest, res: Response) => {
     await connection.execute(
       `INSERT INTO admin_logs (admin_id, action_type, resource_type, resource_id, ip_address)
        VALUES (?, 'FORCE_LOGOUT', 'faculty', ?, ?)`,
-      [req.user!.id, id, req.ip]
+      [req.user!.id, id, req.ip ?? null]
     );
     
     await connection.commit();
@@ -490,25 +616,53 @@ export const bulkDelete = async (req: AuthRequest, res: Response) => {
   const connection = await pool.getConnection();
   
   try {
-    const { ids, reason } = req.body;
+    const { ids, reason } = req.body || {};
     
     if (!Array.isArray(ids) || ids.length === 0) {
       return res.status(400).json({ error: 'Invalid ids array' });
     }
     
     await connection.beginTransaction();
+
+    const callerRole = await getCallerLiveRole(connection, req.user?.id);
+    if (!callerRole) {
+      await connection.rollback();
+      return res.status(403).json({ error: 'Insufficient permissions' });
+    }
+
+    const allowedIds: Array<number | string> = [];
+    let failed = 0;
+
+    for (const id of ids) {
+      if (isSameUser(req.user?.id, id)) {
+        await connection.rollback();
+        return res.status(403).json({ error: 'Cannot delete your own account' });
+      }
+
+      const targetUser = await getTargetUserWithRole(connection, id, { forUpdate: true });
+      if (!targetUser) {
+        failed++;
+        continue;
+      }
+
+      if (!canManageTargetRole(callerRole, targetUser.role_name)) {
+        await connection.rollback();
+        return res.status(403).json({ error: 'Insufficient permissions to delete one or more selected users' });
+      }
+
+      allowedIds.push(id);
+    }
     
     let succeeded = 0;
-    let failed = 0;
     
-    for (const id of ids) {
+    for (const id of allowedIds) {
       try {
         await connection.execute('UPDATE faculty SET deleted = TRUE, deleted_at = NOW() WHERE id = ?', [id]);
         await connection.execute('UPDATE auth_tokens SET revoked = TRUE, revoked_at = NOW() WHERE faculty_id = ?', [id]);
         await connection.execute(
           `INSERT INTO admin_logs (admin_id, action_type, resource_type, resource_id, reason, ip_address)
            VALUES (?, 'BULK_DELETE_USER', 'faculty', ?, ?, ?)`,
-          [req.user!.id, id, reason || 'Bulk delete', req.ip]
+          [req.user!.id, id, reason || 'Bulk delete', req.ip ?? null]
         );
         succeeded++;
       } catch {
@@ -517,7 +671,7 @@ export const bulkDelete = async (req: AuthRequest, res: Response) => {
     }
     
     await connection.commit();
-    invalidateAuthStatusCache(ids);
+    invalidateAuthStatusCache(allowedIds);
     res.json({ message: 'Bulk delete completed', succeeded, failed });
   } catch (error: any) {
     await connection.rollback();
@@ -724,9 +878,14 @@ export const permanentDelete = async (req: AuthRequest, res: Response) => {
   
   try {
     const { id } = req.params;
-    const { reason } = req.body;
+    const { reason } = req.body || {};
     
     await connection.beginTransaction();
+
+    if (isSameUser(req.user?.id, id)) {
+      await connection.rollback();
+      return res.status(403).json({ error: 'Cannot delete your own account' });
+    }
     
     const [users]: any = await connection.execute('SELECT name, email FROM faculty WHERE id = ? FOR UPDATE', [id]);
     
@@ -752,13 +911,20 @@ export const bulkPermanentDelete = async (req: AuthRequest, res: Response) => {
   const connection = await pool.getConnection();
   
   try {
-    const { ids, reason } = req.body;
+    const { ids, reason } = req.body || {};
     
     if (!Array.isArray(ids) || ids.length === 0) {
       return res.status(400).json({ error: 'Invalid ids array' });
     }
     
     await connection.beginTransaction();
+
+    for (const id of ids) {
+      if (isSameUser(req.user?.id, id)) {
+        await connection.rollback();
+        return res.status(403).json({ error: 'Cannot delete your own account' });
+      }
+    }
     
     let succeeded = 0;
     let failed = 0;

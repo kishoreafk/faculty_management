@@ -1233,18 +1233,10 @@ LEFT JOIN leave_rules lr ON lr.faculty_type_id = f.faculty_type_id AND lr.leave_
 WHERE f.active = TRUE AND f.approved = TRUE;
 
 -- ============================================
--- SAMPLE DATA FOR TESTING
+-- DEFAULT FORM DEFINITIONS
 -- ============================================
 
--- Insert sample admin user (password: admin123)
-INSERT INTO faculty (employee_id, name, email, password_hash, role_id, faculty_type_id, department, designation, doj, gender, approved, active)
-VALUES ('ADMIN001', 'System Administrator', 'admin@university.edu', '$2b$10$rxyMGPHm/WQ8x5g9ik2OxeXaQc/sLWMISp3sCykC2jRl0LUKmapEG', 1, 1, 'Administration', 'System Admin', '2020-01-01', 'MALE', TRUE, TRUE);
-
--- Insert sample faculty for testing
-INSERT INTO faculty (employee_id, name, email, password_hash, role_id, faculty_type_id, department, designation, doj, gender, approved, active)
-VALUES ('FAC001', 'John Doe', 'john.doe@university.edu', '$2b$10$rxyMGPHm/WQ8x5g9ik2OxeXaQc/sLWMISp3sCykC2jRl0LUKmapEG', 4, 1, 'Computer Science', 'Assistant Professor', '2023-01-15', 'MALE', TRUE, TRUE);
-
--- Insert sample leave form
+-- Insert default leave form
 INSERT INTO form_definitions (name, category, description, active) 
 VALUES ('Standard Leave Application', 'LEAVE', 'Default leave application form', TRUE);
 

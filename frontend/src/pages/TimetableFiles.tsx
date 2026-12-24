@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import api from '../utils/api';
 import { formatDateTime } from '../utils/dateFormat';
+import { isPreviewableMimeType, previewProtectedFile } from '../utils/filePreview';
 import { FormField, FormSelect, FormTextarea } from '../components/form';
 
 interface TimetableFile {
@@ -103,15 +104,9 @@ export default function TimetableFiles() {
 
   const handlePreview = async (id: number) => {
     try {
-      const token = localStorage.getItem('accessToken');
-      const res = await fetch(`/api/timetables/${id}/preview`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      window.open(url, '_blank');
-    } catch (error) {
-      alert('Failed to preview file');
+      await previewProtectedFile(`/api/timetables/${id}/preview`);
+    } catch (error: any) {
+      alert(error?.message || 'Failed to preview file');
     }
   };
 
@@ -150,7 +145,7 @@ export default function TimetableFiles() {
                 </p>
               </div>
               <div className="space-x-2">
-                {(assignedFile.mime_type?.includes('pdf') || assignedFile.mime_type?.includes('image')) && (
+                {isPreviewableMimeType(assignedFile.mime_type) && (
                   <button
                     onClick={() => handlePreview(assignedFile.assigned_timetable_file_id)}
                     className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700"
@@ -276,7 +271,7 @@ export default function TimetableFiles() {
                       <td className="px-4 py-3 text-sm">{file.file_size_kb} KB</td>
                       <td className="px-4 py-3 text-sm">{formatDateTime(file.created_at)}</td>
                       <td className="px-4 py-3 text-sm space-x-2">
-                        {(file.mime_type.includes('pdf') || file.mime_type.includes('image')) && (
+                        {isPreviewableMimeType(file.mime_type) && (
                           <button
                             onClick={() => handlePreview(file.id)}
                             className="text-blue-600 hover:underline"

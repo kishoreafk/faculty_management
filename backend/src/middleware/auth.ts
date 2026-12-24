@@ -3,7 +3,13 @@ import jwt from 'jsonwebtoken';
 import { pool } from '../config/database.js';
 
 export interface AuthRequest extends Request {
-  user?: { id: number; email: string; role: string };
+  user?: {
+    id: number;
+    email: string;
+    role: string;
+    purpose?: string;
+    forcePasswordReset?: boolean;
+  };
 }
 
 export interface AuthStatusCacheEntry {
@@ -97,78 +103,95 @@ export const getAuthStatusCacheSize = (): number => {
   return authStatusCache.size;
 };
 
-export const authenticate = async (req: AuthRequest, res: Response, next: NextFunction) => {
-  const token = req.headers.authorization?.split(' ')[1];
-  
-  if (!token) {
-    console.log('❌ No token provided');
-    return res.status(401).json({ error: 'No token provided' });
-  }
-
-  try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET!) as any;
-    const facultyId = Number(decoded?.id);
-    const tokenVersion = decoded?.tokenVersion;
-
-    if (!Number.isFinite(facultyId)) {
-      console.log('❌ Invalid token subject');
-      return res.status(401).json({ error: 'Invalid token' });
+const createAuthenticateMiddleware = (options: { allowPasswordResetToken: boolean }) => {
+  return async (req: AuthRequest, res: Response, next: NextFunction) => {
+    const token = req.headers.authorization?.split(' ')[1];
+    
+    if (!token) {
+      console.log('❌ No token provided');
+      return res.status(401).json({ error: 'No token provided' });
     }
 
-    if (typeof tokenVersion !== 'number' || !Number.isInteger(tokenVersion) || tokenVersion < 1) {
-      console.log('❌ Token missing valid tokenVersion');
-      return res.status(401).json({ error: 'Token revoked or expired' });
-    }
+    try {
+      const decoded = jwt.verify(token, process.env.JWT_SECRET!) as any;
+      const isPasswordResetToken =
+        decoded?.purpose === 'password_reset' || decoded?.forcePasswordReset === true;
 
-    const cachedStatus = getCachedAuthStatus(facultyId);
+      if (isPasswordResetToken && !options.allowPasswordResetToken) {
+        console.log('❌ Password reset required before accessing protected routes');
+        return res.status(403).json({
+          error: 'Password reset required',
+          code: 'PASSWORD_RESET_REQUIRED'
+        });
+      }
 
-    let status: Omit<AuthStatusCacheEntry, 'expiresAt'> | null = cachedStatus;
+      const facultyId = Number(decoded?.id);
+      const tokenVersion = decoded?.tokenVersion;
 
-    if (!status) {
-      const [users]: any = await pool.execute(
-        'SELECT f.id, f.email, f.active, f.deleted, f.approved, f.token_version, r.name AS role_name FROM faculty f JOIN roles r ON f.role_id = r.id WHERE f.id = ?',
-        [facultyId]
-      );
+      if (!Number.isFinite(facultyId)) {
+        console.log('❌ Invalid token subject');
+        return res.status(401).json({ error: 'Invalid token' });
+      }
 
-      if (users.length === 0) {
+      if (typeof tokenVersion !== 'number' || !Number.isInteger(tokenVersion) || tokenVersion < 1) {
+        console.log('❌ Token missing valid tokenVersion');
+        return res.status(401).json({ error: 'Token revoked or expired' });
+      }
+
+      const cachedStatus = getCachedAuthStatus(facultyId);
+
+      let status: Omit<AuthStatusCacheEntry, 'expiresAt'> | null = cachedStatus;
+
+      if (!status) {
+        const [users]: any = await pool.execute(
+          'SELECT f.id, f.email, f.active, f.deleted, f.approved, f.token_version, r.name AS role_name FROM faculty f JOIN roles r ON f.role_id = r.id WHERE f.id = ?',
+          [facultyId]
+        );
+
+        if (users.length === 0) {
+          console.log('❌ User account inactive, deleted, or not approved');
+          return res.status(401).json({ error: 'Account deactivated or removed' });
+        }
+
+        status = {
+          active: Boolean(users[0].active),
+          deleted: Boolean(users[0].deleted),
+          approved: Boolean(users[0].approved),
+          email: users[0].email ?? decoded.email,
+          role: String(users[0].role_name || users[0].role || decoded.role || ''),
+          tokenVersion: Number(users[0].token_version ?? 1)
+        };
+
+        setCachedAuthStatus(facultyId, status);
+      }
+
+      if (!status.active || status.deleted || !status.approved) {
         console.log('❌ User account inactive, deleted, or not approved');
         return res.status(401).json({ error: 'Account deactivated or removed' });
       }
 
-      status = {
-        active: Boolean(users[0].active),
-        deleted: Boolean(users[0].deleted),
-        approved: Boolean(users[0].approved),
-        email: users[0].email ?? decoded.email,
-        role: users[0].role_name,
-        tokenVersion: Number(users[0].token_version)
+      if (status.tokenVersion !== tokenVersion) {
+        console.log('❌ Token version mismatch (session revoked)');
+        return res.status(401).json({ error: 'Session revoked. Please log in again.' });
+      }
+
+      req.user = {
+        ...decoded,
+        id: facultyId,
+        email: status.email,
+        role: status.role
       };
-
-      setCachedAuthStatus(facultyId, status);
+      console.log('✅ User authenticated:', req.user!.email, 'Role:', req.user!.role);
+      next();
+    } catch (error) {
+      console.error('❌ Authentication error:', error);
+      return res.status(401).json({ error: 'Invalid token' });
     }
-    
-    if (!status.active || status.deleted || !status.approved) {
-      console.log('❌ User account inactive, deleted, or not approved');
-      return res.status(401).json({ error: 'Account deactivated or removed' });
-    }
-
-    if (status.tokenVersion !== tokenVersion) {
-      console.log('❌ Token version mismatch (session revoked)');
-      return res.status(401).json({ error: 'Session revoked. Please log in again.' });
-    }
-    
-    req.user = {
-      id: facultyId,
-      email: status.email,
-      role: status.role
-    };
-    console.log('✅ User authenticated:', req.user.email, 'Role:', req.user.role);
-    next();
-  } catch (error) {
-    console.error('❌ Authentication error:', error);
-    return res.status(401).json({ error: 'Invalid token' });
-  }
+  };
 };
+
+export const authenticate = createAuthenticateMiddleware({ allowPasswordResetToken: false });
+export const authenticatePasswordChange = createAuthenticateMiddleware({ allowPasswordResetToken: true });
 
 export const authorize = (...roles: string[]) => {
   return (req: AuthRequest, res: Response, next: NextFunction) => {

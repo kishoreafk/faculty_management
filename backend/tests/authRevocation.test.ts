@@ -113,10 +113,25 @@ describe('Express auth integration: live database roles & immediate token revoca
       return [activeUsers, []];
     }
 
+    // Live caller role lookup (roleHierarchy.getCallerLiveRole)
+    if (normalized.startsWith('SELECT r.name as role_name FROM faculty f JOIN roles r ON f.role_id = r.id WHERE f.id = ? AND f.active = TRUE')) {
+      const row = facultyTable.get(Number(params[0]));
+      if (!row || row.active !== 1 || row.deleted !== 0 || row.approved !== 1) return [[], []];
+      return [[{ role_name: ROLES[row.role_id] }], []];
+    }
+
+    // Target user lookup with role (roleHierarchy.getTargetUserWithRole)
+    if (normalized.startsWith('SELECT f.id, f.role_id, f.faculty_type_id, f.approved, f.active, f.deleted, f.email, f.name, f.department, f.designation, r.name as role_name FROM faculty f JOIN roles r ON f.role_id = r.id WHERE f.id = ?')) {
+      const row = facultyTable.get(Number(params[0]));
+      if (!row) return [[], []];
+      return [[{ ...row, role_name: ROLES[row.role_id] }], []];
+    }
+
     // Role lookup
-    if (normalized === 'SELECT id FROM roles WHERE name = ?') {
-      const roleId = ROLE_NAME_TO_ID[String(params[0])];
-      return [roleId ? [{ id: roleId }] : [], []];
+    if (normalized === 'SELECT id FROM roles WHERE name = ?' || normalized === 'SELECT id, name FROM roles WHERE name = ?') {
+      const roleName = String(params[0]).toUpperCase();
+      const roleId = ROLE_NAME_TO_ID[roleName];
+      return [roleId ? [{ id: roleId, name: roleName }] : [], []];
     }
 
     // Row locks for admin updates
