@@ -1,6 +1,8 @@
 import { Response } from 'express';
 import { pool } from '../config/database.js';
 import { AuthRequest, invalidateAuthStatusCache } from '../middleware/auth.js';
+import { SAFE_FACULTY_COLUMNS } from '../utils/facultyColumns.js';
+import { parseLimitOffsetPagination, parseStatusFilter } from '../utils/pagination.js';
 import {
   canAssignRole,
   canManageTargetRole,
@@ -9,6 +11,12 @@ import {
   isSameUser,
   normalizeRole
 } from '../utils/roleHierarchy.js';
+
+const FACULTY_SAFE_LIST_COLUMNS = `
+  f.id, f.employee_id, f.name, f.email, f.role_id, f.faculty_type_id,
+  f.department, f.designation, f.doj, f.gender, f.experience_years,
+  f.qualification, f.approved, f.active, f.assigned_timetable_file_id, f.created_at
+`;
 
 export const getPendingFaculty = async (req: AuthRequest, res: Response) => {
   try {
@@ -27,7 +35,7 @@ export const getPendingFaculty = async (req: AuthRequest, res: Response) => {
     );
 
     const [rows] = await pool.execute(
-      `SELECT ${FACULTY_SAFE_LIST_COLUMNS}, ft.name as faculty_type_name
+      `SELECT ${SAFE_FACULTY_COLUMNS}, ft.name as faculty_type_name
        FROM faculty f
        JOIN faculty_types ft ON f.faculty_type_id = ft.id
        ${whereClause}
@@ -182,7 +190,7 @@ export const getAllFaculty = async (req: AuthRequest, res: Response) => {
     );
 
     const [rows] = await pool.execute(
-      `SELECT ${FACULTY_SAFE_LIST_COLUMNS}, ft.name as faculty_type_name, r.name as role_name
+      `SELECT ${SAFE_FACULTY_COLUMNS}, ft.name as faculty_type_name, r.name as role_name
        FROM faculty f
        JOIN faculty_types ft ON f.faculty_type_id = ft.id
        JOIN roles r ON f.role_id = r.id

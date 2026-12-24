@@ -4,6 +4,7 @@ import { AuthRequest, invalidateAuthStatusCache } from '../middleware/auth.js';
 import bcrypt from 'bcrypt';
 import { parsePagePagination } from '../utils/pagination.js';
 import { buildContainsLikePattern, buildPrefixLikePattern } from '../utils/searchQuery.js';
+import { SAFE_FACULTY_COLUMNS } from '../utils/facultyColumns.js';
 import {
   canAssignRole,
   canManageTargetRole,
@@ -12,20 +13,6 @@ import {
   isSameUser,
   normalizeRole
 } from '../utils/roleHierarchy.js';
-
-const USER_LIST_COLUMNS = `
-  f.id, f.employee_id, f.name, f.email, f.role_id, f.faculty_type_id,
-  f.department, f.designation, f.doj, f.gender, f.approved, f.active,
-  f.deleted, f.deleted_at, f.last_login, f.created_at
-`;
-
-const USER_DETAIL_COLUMNS = `
-  f.id, f.employee_id, f.name, f.email, f.role_id, f.faculty_type_id,
-  f.department, f.designation, f.doj, f.gender, f.experience_years,
-  f.qualification, f.profile_image, f.approved, f.active, f.deleted,
-  f.deleted_at, f.created_by_admin, f.force_password_reset, f.last_login,
-  f.created_at, f.assigned_timetable_file_id
-`;
 
 export const getAllUsers = async (req: AuthRequest, res: Response) => {
   try {
@@ -80,7 +67,7 @@ export const getAllUsers = async (req: AuthRequest, res: Response) => {
       countQuery = `SELECT COUNT(*) as total FROM (${matchedIdsSubquery}) matched_users`;
       countParams = unionParams;
 
-      mainQuery = `SELECT ${USER_LIST_COLUMNS}, r.name as role_name, ft.name as faculty_type_name,
+      mainQuery = `SELECT ${SAFE_FACULTY_COLUMNS}, r.name as role_name, ft.name as faculty_type_name,
         (SELECT COUNT(*) FROM leave_applications la WHERE la.faculty_id = f.id AND la.status = 'PENDING') as pending_leave_count,
         (SELECT COUNT(*) FROM product_requests pr WHERE pr.faculty_id = f.id AND pr.status = 'PENDING') as pending_product_count
        FROM (${matchedIdsSubquery}) matched
@@ -94,7 +81,7 @@ export const getAllUsers = async (req: AuthRequest, res: Response) => {
       countQuery = `SELECT COUNT(*) as total FROM faculty f JOIN roles r ON f.role_id = r.id ${baseWhereClause}`;
       countParams = baseParams;
 
-      mainQuery = `SELECT ${USER_LIST_COLUMNS}, r.name as role_name, ft.name as faculty_type_name,
+      mainQuery = `SELECT ${SAFE_FACULTY_COLUMNS}, r.name as role_name, ft.name as faculty_type_name,
         (SELECT COUNT(*) FROM leave_applications la WHERE la.faculty_id = f.id AND la.status = 'PENDING') as pending_leave_count,
         (SELECT COUNT(*) FROM product_requests pr WHERE pr.faculty_id = f.id AND pr.status = 'PENDING') as pending_product_count
        FROM faculty f
@@ -138,7 +125,7 @@ export const getUserById = async (req: AuthRequest, res: Response) => {
     console.log('📥 getUserById called for id:', id);
 
     const [users]: any = await pool.execute(
-      `SELECT ${USER_DETAIL_COLUMNS}, r.name as role_name, ft.name as faculty_type_name
+      `SELECT ${SAFE_FACULTY_COLUMNS}, r.name as role_name, ft.name as faculty_type_name
        FROM faculty f
        JOIN roles r ON f.role_id = r.id
        JOIN faculty_types ft ON f.faculty_type_id = ft.id
@@ -303,11 +290,19 @@ export const updateUser = async (req: AuthRequest, res: Response) => {
     const nextDepartment = department !== undefined ? department : targetUser.department;
     const nextDesignation = designation !== undefined ? designation : targetUser.designation;
     const nextFacultyTypeId = faculty_type_id !== undefined ? faculty_type_id : targetUser.faculty_type_id;
-    
-    await connection.execute(
-      `UPDATE faculty SET department = ?, designation = ?, faculty_type_id = ?, role_id = ? WHERE id = ?`,
-      [nextDepartment, nextDesignation, nextFacultyTypeId, role_id, id]
-    );
+    const roleChanged = Number(role_id) !== Number(targetUser.role_id);
+
+    if (roleChanged) {
+      await connection.execute(
+        `UPDATE faculty SET department = ?, designation = ?, faculty_type_id = ?, role_id = ?, token_version = token_version + 1 WHERE id = ?`,
+        [nextDepartment, nextDesignation, nextFacultyTypeId, role_id, id]
+      );
+    } else {
+      await connection.execute(
+        `UPDATE faculty SET department = ?, designation = ?, faculty_type_id = ?, role_id = ? WHERE id = ?`,
+        [nextDepartment, nextDesignation, nextFacultyTypeId, role_id, id]
+      );
+    }
     
     await connection.execute(
       `INSERT INTO admin_logs (admin_id, action_type, resource_type, resource_id, before_state, after_state, ip_address)
@@ -357,11 +352,19 @@ export const updateCredentials = async (req: AuthRequest, res: Response) => {
     if (password) {
       const hashedPassword = await bcrypt.hash(password, 10);
       await connection.execute(
-        'UPDATE faculty SET password_hash = ?, force_password_reset = ? WHERE id = ?',
+        'UPDATE faculty SET password_hash = ?, force_password_reset = ?, token_version = token_version + 1 WHERE id = ?',
         [hashedPassword, forceReset || false, id]
       );
     } else if (forceReset) {
-      await connection.execute('UPDATE faculty SET force_password_reset = TRUE WHERE id = ?', [id]);
+      await connection.execute(
+        'UPDATE faculty SET force_password_reset = TRUE, token_version = token_version + 1 WHERE id = ?',
+        [id]
+      );
+    } else {
+      await connection.execute(
+        'UPDATE faculty SET token_version = token_version + 1 WHERE id = ?',
+        [id]
+      );
     }
     
     await connection.execute(
@@ -524,13 +527,15 @@ export const promoteUser = async (req: AuthRequest, res: Response) => {
       await connection.rollback();
       return res.status(400).json({ error: 'Invalid role' });
     }
-
     if (!canAssignRole(callerRole, roleResult[0].name)) {
       await connection.rollback();
       return res.status(403).json({ error: 'Insufficient permissions to assign this role' });
     }
     
-    await connection.execute('UPDATE faculty SET role_id = ? WHERE id = ?', [roleResult[0].id, id]);
+    await connection.execute(
+      'UPDATE faculty SET role_id = ?, token_version = token_version + 1 WHERE id = ?',
+      [roleResult[0].id, id]
+    );
     
     await connection.execute(
       `INSERT INTO admin_logs (admin_id, action_type, resource_type, resource_id, before_state, after_state, ip_address)
@@ -574,6 +579,7 @@ export const forceLogout = async (req: AuthRequest, res: Response) => {
       return res.status(403).json({ error: 'Insufficient permissions to log out this user' });
     }
     
+    await connection.execute('UPDATE faculty SET token_version = token_version + 1 WHERE id = ?', [id]);
     await connection.execute('UPDATE auth_tokens SET revoked = TRUE, revoked_at = NOW() WHERE faculty_id = ?', [id]);
     
     await connection.execute(

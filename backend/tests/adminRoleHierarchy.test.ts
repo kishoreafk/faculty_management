@@ -51,8 +51,8 @@ const ROLE_IDS_BY_NAME: Record<string, number> = {
   FACULTY: 4
 };
 
-const signToken = (payload: { id: number; email: string; role: string }) => {
-  return jwt.sign(payload, TEST_JWT_SECRET, { expiresIn: '1h' });
+const signToken = (payload: { id: number; email: string; role: string; tokenVersion?: number }) => {
+  return jwt.sign({ tokenVersion: 1, ...payload }, TEST_JWT_SECRET, { expiresIn: '1h' });
 };
 
 describe('roleHierarchy pure helper unit tests', () => {
@@ -272,7 +272,10 @@ describe('Admin user & faculty role-hierarchy HTTP integration tests', () => {
           }
 
           // UPDATE faculty (updateUser)
-          if (sql.includes('UPDATE faculty SET department = ?, designation = ?, faculty_type_id = ?, role_id = ? WHERE id = ?')) {
+          if (
+            sql.includes('UPDATE faculty SET department = ?, designation = ?, faculty_type_id = ?, role_id = ? WHERE id = ?') ||
+            sql.includes('UPDATE faculty SET department = ?, designation = ?, faculty_type_id = ?, role_id = ?, token_version = token_version + 1 WHERE id = ?')
+          ) {
             txStats.writes++;
             const row = db.get(Number(params[4]));
             if (row) {
@@ -285,7 +288,10 @@ describe('Admin user & faculty role-hierarchy HTTP integration tests', () => {
           }
 
           // UPDATE faculty (promoteUser)
-          if (sql.includes('UPDATE faculty SET role_id = ? WHERE id = ?')) {
+          if (
+            sql.includes('UPDATE faculty SET role_id = ? WHERE id = ?') ||
+            sql.includes('UPDATE faculty SET role_id = ?, token_version = token_version + 1 WHERE id = ?')
+          ) {
             txStats.writes++;
             const row = db.get(Number(params[1]));
             if (row) row.role_id = Number(params[0]);
@@ -312,7 +318,10 @@ describe('Admin user & faculty role-hierarchy HTTP integration tests', () => {
           }
 
           // UPDATE faculty (updateCredentials)
-          if (sql.includes('UPDATE faculty SET password_hash = ?, force_password_reset = ? WHERE id = ?')) {
+          if (
+            sql.includes('UPDATE faculty SET password_hash = ?, force_password_reset = ? WHERE id = ?') ||
+            sql.includes('UPDATE faculty SET password_hash = ?, force_password_reset = ?, token_version = token_version + 1 WHERE id = ?')
+          ) {
             txStats.writes++;
             const row = db.get(Number(params[2]));
             if (row) {
@@ -322,10 +331,19 @@ describe('Admin user & faculty role-hierarchy HTTP integration tests', () => {
             return [{ affectedRows: row ? 1 : 0 }, []];
           }
 
-          if (sql.includes('UPDATE faculty SET force_password_reset = TRUE WHERE id = ?')) {
+          if (
+            sql.includes('UPDATE faculty SET force_password_reset = TRUE WHERE id = ?') ||
+            sql.includes('UPDATE faculty SET force_password_reset = TRUE, token_version = token_version + 1 WHERE id = ?')
+          ) {
             txStats.writes++;
             const row = db.get(Number(params[0]));
             if (row) row.force_password_reset = true;
+            return [{ affectedRows: row ? 1 : 0 }, []];
+          }
+
+          if (sql.includes('UPDATE faculty SET token_version = token_version + 1 WHERE id = ?')) {
+            txStats.writes++;
+            const row = db.get(Number(params[0]));
             return [{ affectedRows: row ? 1 : 0 }, []];
           }
 
