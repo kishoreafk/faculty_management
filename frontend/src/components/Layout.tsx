@@ -6,6 +6,9 @@ import { Calendar, Package, FileText, LogOut, Menu, LayoutDashboard, Users, Clip
 import api from '../utils/api';
 import { formatDateTime } from '../utils/dateFormat';
 import Popover from './Popover';
+import SkipLink from './SkipLink';
+import { getRouteMeta } from '../config/routeMeta';
+import IconButton from './IconButton';
 import { useNotifications } from '../hooks/useNotifications';
 
 export default function Layout({ children }: { children: React.ReactNode }) {
@@ -128,24 +131,23 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       <div className={`${isMobileDrawer ? 'px-4 py-5' : 'p-6'} border-b border-secondary-200/50 flex items-center justify-between gap-2`}>
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 gradient-bg-primary rounded-lg flex items-center justify-center flex-shrink-0">
-            <LayoutDashboard className="w-5 h-5 text-white" />
+            <LayoutDashboard className="w-5 h-5 text-white" aria-hidden="true" />
           </div>
-          <h1 className={`${isMobileDrawer ? 'text-lg' : 'text-xl'} font-bold text-gradient-primary truncate`}>Faculty Portal</h1>
+          <span className={`${isMobileDrawer ? 'text-lg' : 'text-xl'} font-bold tracking-tight text-gradient-primary truncate`}>Faculty Portal</span>
         </div>
         {isMobileDrawer && (
           <Dialog.Close asChild>
-            <button
-              type="button"
-              aria-label="Close navigation menu"
+            <IconButton
+              ariaLabel="Close navigation menu"
               className="btn btn-ghost p-2 flex-shrink-0 text-secondary-600 hover:text-secondary-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
             >
-              <X className="w-5 h-5" />
-            </button>
+              <X className="w-5 h-5" aria-hidden="true" />
+            </IconButton>
           </Dialog.Close>
         )}
       </div>
 
-      <nav className="flex-1 px-4 py-6 space-y-2 overflow-y-auto custom-scrollbar" aria-label="Main navigation">
+      <nav aria-label="Primary navigation" className="flex-1 px-4 py-6 space-y-2 overflow-y-auto custom-scrollbar">
         {visibleModules.map((module, index) => (
           <motion.div
             key={module.path}
@@ -155,8 +157,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           >
             <Link
               to={module.path}
+              aria-current={location.pathname === module.path ? 'page' : undefined}
               onClick={() => !isDesktop && setSidebarOpen(false)}
-              className={`group flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 ${
+              className={`group flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 ${
                 location.pathname === module.path
                   ? 'gradient-bg-primary text-white shadow-medium'
                   : 'text-secondary-700 hover:bg-secondary-100 hover:shadow-soft'
@@ -213,6 +216,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       }}
     >
       <div className="min-h-screen bg-gray-200 flex">
+        <SkipLink />
         {/* Desktop Static Sidebar */}
         {isDesktop && (
           <aside className="static inset-y-0 left-0 z-30 w-64 bg-white shadow-xl border-r border-gray-200 flex flex-col">
@@ -265,17 +269,17 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           <header className="bg-white shadow-md px-6 py-4 flex items-center justify-between sticky top-0 z-10 border-b border-gray-200">
             <div className="flex items-center gap-4">
               <Dialog.Trigger asChild>
-                <button
-                  type="button"
+                <IconButton
                   className="btn btn-ghost p-2 text-secondary-600 hover:text-secondary-900 lg:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
-                  aria-label="Toggle menu"
+                  ariaLabel="Toggle menu"
+                  aria-expanded={sidebarOpen}
                 >
-                  <Menu className="w-6 h-6" />
-                </button>
+                  <Menu className="w-6 h-6" aria-hidden="true" />
+                </IconButton>
               </Dialog.Trigger>
               <div>
                 <h2 className="text-xl font-semibold text-secondary-900">
-                  {modules.find(m => m.path === location.pathname)?.name || 'Dashboard'}
+                  {getRouteMeta(location.pathname)?.headerLabel || 'Dashboard'}
                 </h2>
                 <p className="text-sm text-secondary-600">Welcome back, {profile?.name}</p>
               </div>
@@ -288,22 +292,24 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                 ariaLabel="Notifications"
                 contentClassName="w-96 bg-white rounded-xl shadow-large border border-secondary-200 overflow-hidden max-h-[500px] flex flex-col"
                 trigger={
-                  <button
-                    type="button"
-                    aria-label={
+                  <IconButton
+                    ariaLabel={
                       notificationCount > 0
                         ? `Notifications (${notificationCount} pending)`
                         : 'Notifications'
                     }
                     className="btn btn-ghost p-2 relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
                   >
-                    <Bell className="w-5 h-5 text-secondary-600" />
+                    <Bell className="w-5 h-5 text-secondary-600" aria-hidden="true" />
                     {notificationCount > 0 && (
-                      <span className="absolute -top-1 -right-1 min-w-[20px] h-5 bg-danger-500 text-white text-xs font-semibold rounded-full flex items-center justify-center px-1.5">
+                      <span
+                        aria-hidden="true"
+                        className="absolute -top-1 -right-1 min-w-[20px] h-5 bg-danger-500 text-white text-xs font-semibold rounded-full flex items-center justify-center px-1.5"
+                      >
                         {notificationCount > 99 ? '99+' : notificationCount}
                       </span>
                     )}
-                  </button>
+                  </IconButton>
                 }
               >
                 <div className="p-4 bg-gradient-to-r from-primary-50 to-accent-50 border-b border-secondary-200">
@@ -384,16 +390,15 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                 ariaLabel="User profile menu"
                 contentClassName="w-72 bg-white rounded-xl shadow-large border border-secondary-200 overflow-hidden"
                 trigger={
-                  <button
-                    type="button"
-                    aria-label="User profile menu"
+                  <IconButton
+                    ariaLabel="User profile menu"
                     className="flex items-center gap-2 btn btn-ghost p-2 hover:bg-secondary-100 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
                   >
                     <div className="w-8 h-8 bg-primary-100 rounded-full flex items-center justify-center">
-                      <User className="w-4 h-4 text-primary-600" />
+                      <User className="w-4 h-4 text-primary-600" aria-hidden="true" />
                     </div>
-                    <ChevronDown className="w-4 h-4 text-secondary-600" />
-                  </button>
+                    <ChevronDown className="w-4 h-4 text-secondary-600" aria-hidden="true" />
+                  </IconButton>
                 }
               >
                 <div className="p-4 bg-gradient-to-r from-primary-50 to-accent-50 border-b border-secondary-200">
@@ -446,7 +451,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             </div>
           </header>
 
-          <main className="flex-1 overflow-auto p-6">
+          <main id="main-content" tabIndex={-1} className="flex-1 overflow-auto p-6 scroll-pt-28 sm:scroll-pt-20 focus:outline-none">
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}

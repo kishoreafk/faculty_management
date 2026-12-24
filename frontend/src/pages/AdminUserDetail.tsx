@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import api from '../utils/api';
 import Modal from '../components/Modal';
+import { FormCheckbox, FormField } from '../components/form';
 
 export default function AdminUserDetail() {
   const { id } = useParams();
@@ -91,27 +92,27 @@ export default function AdminUserDetail() {
             <h2 className="text-xl font-semibold mb-4">Profile Information</h2>
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="text-sm text-gray-600">Employee ID</label>
+                <p className="text-sm text-gray-600">Employee ID</p>
                 <p className="font-medium">{user.employee_id}</p>
               </div>
               <div>
-                <label className="text-sm text-gray-600">Role</label>
+                <p className="text-sm text-gray-600">Role</p>
                 <p className="font-medium">{user.role_name}</p>
               </div>
               <div>
-                <label className="text-sm text-gray-600">Department</label>
+                <p className="text-sm text-gray-600">Department</p>
                 <p className="font-medium">{user.department}</p>
               </div>
               <div>
-                <label className="text-sm text-gray-600">Designation</label>
+                <p className="text-sm text-gray-600">Designation</p>
                 <p className="font-medium">{user.designation}</p>
               </div>
               <div>
-                <label className="text-sm text-gray-600">Faculty Type</label>
+                <p className="text-sm text-gray-600">Faculty Type</p>
                 <p className="font-medium">{user.faculty_type_name}</p>
               </div>
               <div>
-                <label className="text-sm text-gray-600">Joining Date</label>
+                <p className="text-sm text-gray-600">Joining Date</p>
                 <p className="font-medium">{user.doj}</p>
               </div>
             </div>
@@ -214,22 +215,25 @@ export default function AdminUserDetail() {
         titleClassName="text-xl font-semibold"
         maxWidthClassName="max-w-sm"
       >
-        <input
+        <FormField
+          label="New Password"
+          hideLabel
           type="password"
+          autoComplete="new-password"
           placeholder="New Password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          className="w-full px-4 py-2 border rounded mb-4 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          containerClassName="mb-4"
+          className="w-full px-4 py-2 border rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
         />
-        <label className="flex items-center mb-4">
-          <input
-            type="checkbox"
-            checked={forceReset}
-            onChange={(e) => setForceReset(e.target.checked)}
-            className="mr-2"
-          />
-          Force password reset on next login
-        </label>
+        <FormCheckbox
+          label="Force password reset on next login"
+          checked={forceReset}
+          onChange={(e) => setForceReset(e.target.checked)}
+          containerClassName="flex items-center mb-4"
+          className="mr-2"
+          labelClassName="text-base"
+        />
         <div className="flex gap-2">
           <button
             onClick={handleChangePassword}

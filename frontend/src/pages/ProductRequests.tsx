@@ -5,6 +5,7 @@ import { Package, Plus } from 'lucide-react';
 import api from '../utils/api';
 import { formatDate, formatDateTime } from '../utils/dateFormat';
 import Modal from '../components/Modal';
+import { FormField, FormTextarea } from '../components/form';
 
 export default function ProductRequests() {
   const [requests, setRequests] = useState([]);
@@ -86,18 +87,31 @@ export default function ProductRequests() {
           >
             <h2 className="text-lg sm:text-xl font-semibold mb-4">Create Product Request</h2>
             <form onSubmit={handleSubmit(onSubmit)} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium mb-1">Item Name</label>
-                <input {...register('item_name')} className="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" required />
-              </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">Quantity</label>
-                <input {...register('quantity')} type="number" min="1" className="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" required />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-sm font-medium mb-1">Reason/Purpose</label>
-                <textarea {...register('reason')} className="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" rows={3} required />
-              </div>
+              <FormField
+                {...register('item_name')}
+                label="Item Name"
+                labelClassName="block text-sm font-medium mb-1"
+                className="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                required
+              />
+              <FormField
+                {...register('quantity')}
+                label="Quantity"
+                type="number"
+                min="1"
+                labelClassName="block text-sm font-medium mb-1"
+                className="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                required
+              />
+              <FormTextarea
+                {...register('reason')}
+                label="Reason/Purpose"
+                containerClassName="sm:col-span-2"
+                labelClassName="block text-sm font-medium mb-1"
+                className="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                rows={3}
+                required
+              />
               <div className="sm:col-span-2 flex flex-col sm:flex-row gap-2">
                 <button type="submit" className="bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700 font-medium">
                   Submit
@@ -194,6 +208,7 @@ export default function ProductRequests() {
         }}
         title="Product Request Details"
         showCloseButton
+        closeButtonAriaLabel="Close product request details"
         maxWidthClassName="max-w-2xl"
         contentClassName="max-h-[90vh] overflow-y-auto"
       >

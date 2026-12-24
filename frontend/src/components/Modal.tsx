@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { AnimatePresence, motion } from 'framer-motion';
+import IconButton from './IconButton';
 
 export interface ModalProps {
   open: boolean;
@@ -9,6 +10,7 @@ export interface ModalProps {
   description?: React.ReactNode;
   children: React.ReactNode;
   showCloseButton?: boolean;
+  closeButtonAriaLabel?: string;
   maxWidthClassName?: string;
   contentClassName?: string;
   zIndexClassName?: string;
@@ -23,6 +25,7 @@ export default function Modal({
   description,
   children,
   showCloseButton = false,
+  closeButtonAriaLabel = 'Close',
   maxWidthClassName = 'max-w-md',
   contentClassName = '',
   zIndexClassName = 'z-50',
@@ -82,13 +85,12 @@ export default function Modal({
                     <Dialog.Title className={titleClassName}>{title}</Dialog.Title>
                     {showCloseButton && (
                       <Dialog.Close asChild>
-                        <button
-                          type="button"
-                          aria-label="Close"
+                        <IconButton
+                          ariaLabel={closeButtonAriaLabel}
                           className="text-gray-500 hover:text-gray-700 text-2xl leading-none rounded px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
                         >
-                          &times;
-                        </button>
+                          <span aria-hidden="true">&times;</span>
+                        </IconButton>
                       </Dialog.Close>
                     )}
                   </div>
