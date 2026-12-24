@@ -13,6 +13,10 @@ import {
   streamFileToResponse,
   unlinkIfExists,
 } from '../utils/fileUtils.js';
+import {
+  UploadValidationError,
+  validateUploadedFile,
+} from '../middleware/upload.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -22,7 +26,6 @@ const UPLOAD_BASE = path.join(__dirname, '../../uploads/vaultify');
 export const uploadFile = async (req: AuthRequest, res: Response) => {
   const file = req.file;
   let finalPath: string | null = null;
-  let movedToFinal = false;
   let dbInserted = false;
 
   try {
@@ -33,17 +36,17 @@ export const uploadFile = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ error: 'No file uploaded' });
     }
 
+    const validated = await validateUploadedFile(file);
+
     const year = new Date().getFullYear();
     const uuid = crypto.randomUUID();
-    const ext = path.extname(file.originalname);
-    const storedFilename = `${uuid}_v1${ext}`;
+    const storedFilename = `${uuid}_v1${validated.extension}`;
     
     const facultyDir = path.join(UPLOAD_BASE, facultyId.toString(), year.toString());
     await fs.promises.mkdir(facultyDir, { recursive: true });
 
     finalPath = path.join(facultyDir, storedFilename);
     await fs.promises.rename(file.path, finalPath);
-    movedToFinal = true;
 
     const checksum = await computeFileSha256(finalPath);
     const fileSizeKb = Math.round(file.size / 1024);
@@ -53,7 +56,7 @@ export const uploadFile = async (req: AuthRequest, res: Response) => {
        file_size_kb, mime_type, checksum, visibility) 
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [facultyId, category_id || null, title, description || null, storedFilename, 
-       file.originalname, fileSizeKb, file.mimetype, checksum, visibility]
+       file.originalname, fileSizeKb, validated.mimeType, checksum, visibility]
     );
     dbInserted = true;
 
@@ -70,10 +73,14 @@ export const uploadFile = async (req: AuthRequest, res: Response) => {
       message: 'File uploaded successfully' 
     });
   } catch (error: any) {
-    if (file?.path && !movedToFinal) {
+    if (file?.path) {
       await unlinkIfExists(file.path).catch(() => {});
-    } else if (finalPath && movedToFinal && !dbInserted) {
+    }
+    if (finalPath && !dbInserted) {
       await unlinkIfExists(finalPath).catch(() => {});
+    }
+    if (error instanceof UploadValidationError) {
+      return res.status(error.statusCode).json({ error: error.message, code: error.code });
     }
     console.error('Upload error:', error);
     res.status(500).json({ error: error.message });
