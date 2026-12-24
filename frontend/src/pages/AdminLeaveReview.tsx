@@ -16,7 +16,7 @@ export default function AdminLeaveReview() {
 
   const loadPendingLeaves = async () => {
     try {
-      const res = await api.get('/leave/pending');
+      const res = await api.get('/leave/pending', { params: { status: 'PENDING' } });
       setPendingLeaves(res.data.filter((l: any) => l.status === 'PENDING'));
     } catch (err) {
       console.error('Failed to load pending leaves', err);

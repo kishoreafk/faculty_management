@@ -14,7 +14,7 @@ export default function AdminLeaveLog() {
 
   const loadProcessedLeaves = async () => {
     try {
-      const res = await api.get('/leave/pending');
+      const res = await api.get('/leave/pending', { params: { status: 'APPROVED,REJECTED' } });
       setProcessedLeaves(res.data.filter((l: any) => l.status === 'APPROVED' || l.status === 'REJECTED'));
     } catch (err) {
       console.error('Failed to load processed leaves', err);
