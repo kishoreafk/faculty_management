@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import api from '../utils/api';
+import { FormField, FormSelect } from '../components/form';
 
 interface TimetableFile {
   id: number;
@@ -26,9 +27,8 @@ export default function AdminTimetableAssignment() {
   const [faculty, setFaculty] = useState<Faculty[]>([]);
   const [loading, setLoading] = useState(false);
   const [selectedFaculty, setSelectedFaculty] = useState('');
-  const [selectedAssignFacultyId, setSelectedAssignFacultyId] = useState('');
+  const [selectedFacultyByFile, setSelectedFacultyByFile] = useState<Record<number, string>>({});
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeAssignFileId, setActiveAssignFileId] = useState<number | null>(null);
 
   useEffect(() => {
     fetchFiles();
@@ -62,8 +62,7 @@ export default function AdminTimetableAssignment() {
     try {
       await api.post('/admin/timetables/assign', { fileId, facultyId });
       alert('Timetable assigned successfully');
-      setActiveAssignFileId(null);
-      setSelectedAssignFacultyId('');
+      setSelectedFacultyByFile((prev) => ({ ...prev, [fileId]: '' }));
       fetchFiles();
       fetchFaculty();
     } catch (error: any) {
@@ -107,18 +106,8 @@ export default function AdminTimetableAssignment() {
     );
   }, [files, selectedFaculty, searchQuery]);
 
-  useEffect(() => {
-    if (
-      activeAssignFileId !== null &&
-      !filteredFiles.some((file) => file.id === activeAssignFileId)
-    ) {
-      setActiveAssignFileId(null);
-      setSelectedAssignFacultyId('');
-    }
-  }, [activeAssignFileId, filteredFiles]);
-
   return (
-      <div className="max-w-7xl mx-auto p-6">
+    <div className="max-w-7xl mx-auto p-6">
         <h1 className="text-3xl font-bold mb-6">Timetable Assignment Management</h1>
 
         <div className="bg-white rounded-lg shadow mb-6 p-4">

@@ -3,6 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { motion } from 'framer-motion';
 import api from '../utils/api';
+import { FormField, FormSelect } from '../components/form';
 import AuthLayout from '../components/AuthLayout';
 
 export default function Signup() {
