@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import api from '../utils/api';
 import Layout from '../components/Layout';
+import DataTable, { RowActionButton, type DataTableColumn } from '../components/DataTable';
 
 interface TimetableFile {
   id: number;
@@ -99,57 +100,66 @@ export default function AdminTimetableAssignment() {
         <h1 className="text-3xl font-bold mb-6">Timetable Assignment Management</h1>
 
         <div className="bg-white rounded-lg shadow mb-6 p-4">
-          <h2 className="text-xl font-semibold mb-4">Faculty Timetable Status</h2>
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead className="bg-gray-50">
-                <tr>
-                  <th className="px-4 py-3 text-left text-sm font-medium">Faculty Name</th>
-                  <th className="px-4 py-3 text-left text-sm font-medium">Department</th>
-                  <th className="px-4 py-3 text-left text-sm font-medium">Assigned Timetable</th>
-                  <th className="px-4 py-3 text-left text-sm font-medium">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {faculty.map(fac => {
-                  const assignedFile = files.find(f => f.id === fac.assigned_timetable_file_id);
-                  return (
-                    <tr key={fac.id} className="hover:bg-gray-50">
-                      <td className="px-4 py-3">{fac.name}</td>
-                      <td className="px-4 py-3">{fac.department}</td>
-                      <td className="px-4 py-3">
-                        {assignedFile ? (
-                          <div>
-                            <div className="font-medium text-green-600">{assignedFile.title}</div>
-                            <div className="text-sm text-gray-500">{assignedFile.original_filename}</div>
-                          </div>
-                        ) : (
-                          <span className="text-gray-400">Not assigned</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3">
-                        {fac.assigned_timetable_file_id ? (
-                          <button
-                            onClick={() => handleUnassign(fac.id)}
-                            className="text-red-600 hover:underline text-sm"
-                          >
-                            Unassign
-                          </button>
-                        ) : (
-                          <span className="text-gray-400 text-sm">-</span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <h2 id="faculty-timetable-status-heading" className="text-xl font-semibold mb-4">
+            Faculty Timetable Status
+          </h2>
+          <DataTable
+            ariaLabelledBy="faculty-timetable-status-heading"
+            data={faculty}
+            getRowKey={(fac) => fac.id}
+            columns={
+              [
+                {
+                  id: 'name',
+                  header: 'Faculty Name',
+                  render: (fac) => fac.name,
+                },
+                {
+                  id: 'department',
+                  header: 'Department',
+                  render: (fac) => fac.department,
+                },
+                {
+                  id: 'assignedTimetable',
+                  header: 'Assigned Timetable',
+                  render: (fac) => {
+                    const assignedFile = files.find((f) => f.id === fac.assigned_timetable_file_id);
+                    return assignedFile ? (
+                      <div>
+                        <div className="font-medium text-green-600">{assignedFile.title}</div>
+                        <div className="text-sm text-gray-500">{assignedFile.original_filename}</div>
+                      </div>
+                    ) : (
+                      <span className="text-gray-400">Not assigned</span>
+                    );
+                  },
+                },
+                {
+                  id: 'actions',
+                  header: 'Actions',
+                  render: (fac) =>
+                    fac.assigned_timetable_file_id ? (
+                      <RowActionButton
+                        ariaLabel={`Unassign timetable from ${fac.name}`}
+                        onClick={() => handleUnassign(fac.id)}
+                        className="text-red-600 hover:underline text-sm"
+                      >
+                        Unassign
+                      </RowActionButton>
+                    ) : (
+                      <span className="text-gray-400 text-sm">-</span>
+                    ),
+                },
+              ] satisfies DataTableColumn<Faculty>[]
+            }
+          />
         </div>
 
         <div className="bg-white rounded-lg shadow">
           <div className="p-4 border-b">
-            <h2 className="text-xl font-semibold mb-4">All Timetable Files</h2>
+            <h2 id="all-timetable-files-heading" className="text-xl font-semibold mb-4">
+              All Timetable Files
+            </h2>
             <div className="flex gap-4">
               <input
                 type="text"
@@ -170,74 +180,94 @@ export default function AdminTimetableAssignment() {
               </select>
             </div>
           </div>
-          {loading ? (
-            <div className="p-8 text-center">Loading...</div>
-          ) : filteredFiles.length === 0 ? (
-            <div className="p-8 text-center text-gray-500">No timetable files found</div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead className="bg-gray-50">
-                  <tr>
-                    <th className="px-4 py-3 text-left text-sm font-medium">Title</th>
-                    <th className="px-4 py-3 text-left text-sm font-medium">Uploaded By</th>
-                    <th className="px-4 py-3 text-left text-sm font-medium">Department</th>
-                    <th className="px-4 py-3 text-left text-sm font-medium">Year/Sem</th>
-                    <th className="px-4 py-3 text-left text-sm font-medium">Status</th>
-                    <th className="px-4 py-3 text-left text-sm font-medium">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
-                  {filteredFiles.map(file => (
-                    <tr key={file.id} className="hover:bg-gray-50">
-                      <td className="px-4 py-3">
-                        <div className="font-medium">{file.title}</div>
-                        <div className="text-sm text-gray-500">{file.original_filename}</div>
-                      </td>
-                      <td className="px-4 py-3">{file.faculty_name}</td>
-                      <td className="px-4 py-3">{file.department}</td>
-                      <td className="px-4 py-3 text-sm">
-                        {file.year || '-'} / {file.semester || '-'}
-                      </td>
-                      <td className="px-4 py-3">
-                        {file.assigned_timetable_file_id === file.id ? (
-                          <span className="px-2 py-1 bg-green-100 text-green-800 text-xs rounded">
-                            Assigned
-                          </span>
-                        ) : (
-                          <span className="px-2 py-1 bg-gray-100 text-gray-600 text-xs rounded">
-                            Not Assigned
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-sm space-x-2">
-                        <button
-                          onClick={() => handlePreview(file.id)}
-                          className="text-blue-600 hover:underline"
-                        >
-                          Preview
-                        </button>
-                        <select
-                          onChange={(e) => {
-                            if (e.target.value) {
-                              handleAssign(file.id, parseInt(e.target.value));
-                              e.target.value = '';
-                            }
-                          }}
-                          className="text-sm border rounded px-2 py-1"
-                        >
-                          <option value="">Assign to...</option>
-                          {faculty.map(fac => (
-                            <option key={fac.id} value={fac.id}>{fac.name}</option>
-                          ))}
-                        </select>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          <DataTable
+            ariaLabelledBy="all-timetable-files-heading"
+            data={filteredFiles}
+            getRowKey={(file) => file.id}
+            loading={loading}
+            loadingContent={<div className="p-8 text-center">Loading...</div>}
+            hideTableWhenEmpty
+            emptyState={
+              <div className="p-8 text-center text-gray-500">No timetable files found</div>
+            }
+            columns={
+              [
+                {
+                  id: 'title',
+                  header: 'Title',
+                  render: (file) => (
+                    <>
+                      <div className="font-medium">{file.title}</div>
+                      <div className="text-sm text-gray-500">{file.original_filename}</div>
+                    </>
+                  ),
+                },
+                {
+                  id: 'uploadedBy',
+                  header: 'Uploaded By',
+                  render: (file) => file.faculty_name,
+                },
+                {
+                  id: 'department',
+                  header: 'Department',
+                  render: (file) => file.department,
+                },
+                {
+                  id: 'yearSem',
+                  header: 'Year/Sem',
+                  cellClassName: 'px-4 py-3 text-sm',
+                  render: (file) => `${file.year || '-'} / ${file.semester || '-'}`,
+                },
+                {
+                  id: 'status',
+                  header: 'Status',
+                  render: (file) =>
+                    file.assigned_timetable_file_id === file.id ? (
+                      <span className="px-2 py-1 bg-green-100 text-green-800 text-xs rounded">
+                        Assigned
+                      </span>
+                    ) : (
+                      <span className="px-2 py-1 bg-gray-100 text-gray-600 text-xs rounded">
+                        Not Assigned
+                      </span>
+                    ),
+                },
+                {
+                  id: 'actions',
+                  header: 'Actions',
+                  cellClassName: 'px-4 py-3 text-sm',
+                  render: (file) => (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <RowActionButton
+                        ariaLabel={`Preview ${file.title}`}
+                        onClick={() => handlePreview(file.id)}
+                        className="text-blue-600 hover:underline"
+                      >
+                        Preview
+                      </RowActionButton>
+                      <select
+                        aria-label={`Assign ${file.title} to faculty`}
+                        onChange={(e) => {
+                          if (e.target.value) {
+                            handleAssign(file.id, parseInt(e.target.value));
+                            e.target.value = '';
+                          }
+                        }}
+                        className="text-sm border rounded px-2 py-1"
+                      >
+                        <option value="">Assign to...</option>
+                        {faculty.map((fac) => (
+                          <option key={fac.id} value={fac.id}>
+                            {fac.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ),
+                },
+              ] satisfies DataTableColumn<TimetableFile>[]
+            }
+          />
         </div>
       </div>
     </Layout>

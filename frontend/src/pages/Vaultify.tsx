@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import api from '../utils/api';
 import { formatDateTime } from '../utils/dateFormat';
+import DataTable, { RowActionButton, type DataTableColumn } from '../components/DataTable';
 
 interface VaultFile {
   id: number;
@@ -201,66 +202,91 @@ export default function Vaultify() {
 
         <div className="bg-white rounded-lg shadow">
           <div className="p-4 border-b">
-            <h2 className="text-xl font-semibold">My Documents</h2>
+            <h2 id="vaultify-documents-heading" className="text-xl font-semibold">My Documents</h2>
           </div>
-          {loading ? (
-            <div className="p-8 text-center">Loading...</div>
-          ) : files.length === 0 ? (
-            <div className="p-8 text-center text-gray-500">No documents uploaded yet</div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead className="bg-gray-50">
-                  <tr>
-                    <th className="px-4 py-3 text-left text-sm font-medium">Title</th>
-                    <th className="px-4 py-3 text-left text-sm font-medium">Category</th>
-                    <th className="px-4 py-3 text-left text-sm font-medium">File</th>
-                    <th className="px-4 py-3 text-left text-sm font-medium">Size</th>
-                    <th className="px-4 py-3 text-left text-sm font-medium">Uploaded</th>
-                    <th className="px-4 py-3 text-left text-sm font-medium">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
-                  {files.map(file => (
-                    <tr key={file.id} className="hover:bg-gray-50">
-                      <td className="px-4 py-3">
-                        <div className="font-medium">{file.title}</div>
-                        {file.description && (
-                          <div className="text-sm text-gray-500">{file.description}</div>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-sm">{file.category_name || '-'}</td>
-                      <td className="px-4 py-3 text-sm">{file.original_filename}</td>
-                      <td className="px-4 py-3 text-sm">{file.file_size_kb} KB</td>
-                      <td className="px-4 py-3 text-sm">{formatDateTime(file.uploaded_at)}</td>
-                      <td className="px-4 py-3 text-sm space-x-2">
-                        {(file.mime_type.includes('pdf') || file.mime_type.includes('image')) && (
-                          <button
-                            onClick={() => handlePreview(file.id)}
-                            className="text-blue-600 hover:underline"
-                          >
-                            Preview
-                          </button>
-                        )}
-                        <button
-                          onClick={() => handleDownload(file.id)}
-                          className="text-green-600 hover:underline"
+          <DataTable
+            ariaLabelledBy="vaultify-documents-heading"
+            data={files}
+            getRowKey={(file) => file.id}
+            loading={loading}
+            loadingContent={<div className="p-8 text-center">Loading...</div>}
+            hideTableWhenEmpty
+            emptyState={
+              <div className="p-8 text-center text-gray-500">No documents uploaded yet</div>
+            }
+            columns={
+              [
+                {
+                  id: 'title',
+                  header: 'Title',
+                  render: (file) => (
+                    <>
+                      <div className="font-medium">{file.title}</div>
+                      {file.description && (
+                        <div className="text-sm text-gray-500">{file.description}</div>
+                      )}
+                    </>
+                  ),
+                },
+                {
+                  id: 'category',
+                  header: 'Category',
+                  cellClassName: 'px-4 py-3 text-sm',
+                  render: (file) => file.category_name || '-',
+                },
+                {
+                  id: 'file',
+                  header: 'File',
+                  cellClassName: 'px-4 py-3 text-sm',
+                  render: (file) => file.original_filename,
+                },
+                {
+                  id: 'size',
+                  header: 'Size',
+                  cellClassName: 'px-4 py-3 text-sm',
+                  render: (file) => `${file.file_size_kb} KB`,
+                },
+                {
+                  id: 'uploaded',
+                  header: 'Uploaded',
+                  cellClassName: 'px-4 py-3 text-sm',
+                  render: (file) => formatDateTime(file.uploaded_at),
+                },
+                {
+                  id: 'actions',
+                  header: 'Actions',
+                  cellClassName: 'px-4 py-3 text-sm',
+                  render: (file) => (
+                    <div className="flex flex-wrap items-center gap-1">
+                      {(file.mime_type.includes('pdf') || file.mime_type.includes('image')) && (
+                        <RowActionButton
+                          ariaLabel={`Preview ${file.title}`}
+                          onClick={() => handlePreview(file.id)}
+                          className="text-blue-600 hover:underline"
                         >
-                          Download
-                        </button>
-                        <button
-                          onClick={() => handleDelete(file.id, file.title)}
-                          className="text-red-600 hover:underline"
-                        >
-                          Delete
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+                          Preview
+                        </RowActionButton>
+                      )}
+                      <RowActionButton
+                        ariaLabel={`Download ${file.title}`}
+                        onClick={() => handleDownload(file.id)}
+                        className="text-green-600 hover:underline"
+                      >
+                        Download
+                      </RowActionButton>
+                      <RowActionButton
+                        ariaLabel={`Delete ${file.title}`}
+                        onClick={() => handleDelete(file.id, file.title)}
+                        className="text-red-600 hover:underline"
+                      >
+                        Delete
+                      </RowActionButton>
+                    </div>
+                  ),
+                },
+              ] satisfies DataTableColumn<VaultFile>[]
+            }
+          />
         </div>
       </div>
   );
