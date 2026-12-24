@@ -18,6 +18,29 @@ const __dirname = path.dirname(__filename);
 
 const UPLOAD_BASE = path.join(__dirname, '../../uploads/timetables');
 
+export const ALLOWED_TIMETABLE_VISIBILITIES = new Set(['PRIVATE', 'DEPARTMENT', 'PUBLIC']);
+
+const canAccessTimetableFile = (
+  file: RowDataPacket,
+  userId: number,
+  userRole: string
+): boolean => {
+  const isOwner = file.uploaded_by === userId;
+  const isAdmin = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN';
+  const isPublic = file.visibility === 'PUBLIC';
+  const isDepartment =
+    file.visibility === 'DEPARTMENT' &&
+    typeof file.department === 'string' &&
+    file.department.trim().length > 0 &&
+    file.department === file.user_department;
+  const isAssigned =
+    file.assigned_timetable_file_id !== null &&
+    file.assigned_timetable_file_id !== undefined &&
+    file.assigned_timetable_file_id === file.id;
+
+  return isOwner || isAdmin || isPublic || isDepartment || isAssigned;
+};
+
 export const uploadTimetable = async (req: AuthRequest, res: Response) => {
   const file = req.file;
   let finalPath: string | null = null;
@@ -30,6 +53,13 @@ export const uploadTimetable = async (req: AuthRequest, res: Response) => {
 
     if (!file) {
       return res.status(400).json({ error: 'No file uploaded' });
+    }
+
+    if (typeof visibility !== 'string' || !ALLOWED_TIMETABLE_VISIBILITIES.has(visibility)) {
+      await unlinkIfExists(file.path).catch(() => {});
+      return res.status(400).json({
+        error: 'Invalid visibility. Must be one of: PRIVATE, DEPARTMENT, PUBLIC',
+      });
     }
 
     const uuid = crypto.randomUUID();
@@ -128,11 +158,12 @@ export const downloadTimetable = async (req: AuthRequest, res: Response) => {
     const userRole = req.user!.role;
 
     const [files] = await pool.execute<RowDataPacket[]>(
-      `SELECT tf.*, f.department 
+      `SELECT tf.*, f.department, uf.department AS user_department, uf.assigned_timetable_file_id
        FROM timetable_files tf 
        JOIN faculty f ON tf.uploaded_by = f.id 
+       JOIN faculty uf ON uf.id = ?
        WHERE tf.id = ?`,
-      [id]
+      [userId, id]
     );
 
     if (files.length === 0) {
@@ -141,11 +172,7 @@ export const downloadTimetable = async (req: AuthRequest, res: Response) => {
 
     const file = files[0];
 
-    const isOwner = file.uploaded_by === userId;
-    const isAdmin = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN';
-    const isPublic = file.visibility !== 'PRIVATE';
-
-    if (!isOwner && !isAdmin && !isPublic) {
+    if (!canAccessTimetableFile(file, userId, userRole)) {
       return res.status(403).json({ error: 'Access denied' });
     }
 
@@ -178,11 +205,12 @@ export const previewTimetable = async (req: AuthRequest, res: Response) => {
     const userRole = req.user!.role;
 
     const [files] = await pool.execute<RowDataPacket[]>(
-      `SELECT tf.*, f.department 
+      `SELECT tf.*, f.department, uf.department AS user_department, uf.assigned_timetable_file_id
        FROM timetable_files tf 
        JOIN faculty f ON tf.uploaded_by = f.id 
+       JOIN faculty uf ON uf.id = ?
        WHERE tf.id = ?`,
-      [id]
+      [userId, id]
     );
 
     if (files.length === 0) {
@@ -191,11 +219,7 @@ export const previewTimetable = async (req: AuthRequest, res: Response) => {
 
     const file = files[0];
 
-    const isOwner = file.uploaded_by === userId;
-    const isAdmin = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN';
-    const isPublic = file.visibility !== 'PRIVATE';
-
-    if (!isOwner && !isAdmin && !isPublic) {
+    if (!canAccessTimetableFile(file, userId, userRole)) {
       return res.status(403).json({ error: 'Access denied' });
     }
 
