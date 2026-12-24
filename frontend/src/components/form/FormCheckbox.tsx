@@ -18,12 +18,18 @@ export const FormCheckbox = React.forwardRef<HTMLInputElement, FormCheckboxProps
       containerClassName,
       labelClassName = 'text-sm',
       className,
+      'aria-invalid': ariaInvalid,
+      'aria-describedby': ariaDescribedBy,
       ...props
     },
     ref
   ) => {
     const generatedId = useId();
     const checkboxId = id ?? generatedId;
+    const errorId = `${checkboxId}-error`;
+    const describedBy = [ariaDescribedBy, error ? errorId : undefined]
+      .filter(Boolean)
+      .join(' ') || undefined;
     const resolvedContainerClass =
       containerClassName ?? (hideLabel ? 'inline-flex items-center' : 'flex items-center');
     const resolvedInputClass = className ?? (hideLabel ? 'rounded' : 'mr-2');
@@ -35,6 +41,8 @@ export const FormCheckbox = React.forwardRef<HTMLInputElement, FormCheckboxProps
             ref={ref}
             id={checkboxId}
             type="checkbox"
+            aria-invalid={ariaInvalid ?? (error ? 'true' : undefined)}
+            aria-describedby={describedBy}
             className={resolvedInputClass}
             {...props}
           />
@@ -47,7 +55,7 @@ export const FormCheckbox = React.forwardRef<HTMLInputElement, FormCheckboxProps
             </label>
           )}
         </div>
-        {error && <p className="form-error">{error}</p>}
+        {error && <p id={errorId} className="form-error">{error}</p>}
       </div>
     );
   }

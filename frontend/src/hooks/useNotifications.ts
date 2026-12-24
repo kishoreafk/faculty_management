@@ -30,6 +30,7 @@ export interface UseNotificationsResult {
   notificationCount: number;
   notifications: NotificationItem[];
   isLoadingList: boolean;
+  hasLoadedCount: boolean;
   refreshCount: (options?: { force?: boolean }) => Promise<void>;
   refreshList: (options?: { force?: boolean }) => Promise<void>;
 }
@@ -48,6 +49,7 @@ export function useNotifications({
   const [notificationCount, setNotificationCount] = useState(0);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [isLoadingList, setIsLoadingList] = useState(false);
+  const [hasLoadedCount, setHasLoadedCount] = useState(false);
 
   const isAdmin = isAdminRole(role);
   const isAdminRef = useRef(isAdmin);
@@ -133,6 +135,7 @@ export function useNotifications({
         ) {
           const total = typeof res.data?.total === 'number' ? res.data.total : 0;
           setNotificationCount(total);
+          setHasLoadedCount(true);
         }
       } catch {
         // Ignore aborted or failed background notification count requests
@@ -181,6 +184,7 @@ export function useNotifications({
         setNotifications(list);
         if (typeof res.data?.total === 'number') {
           setNotificationCount(res.data.total);
+          setHasLoadedCount(true);
         }
       }
     } catch {
@@ -207,6 +211,7 @@ export function useNotifications({
       setNotificationCount(0);
       setNotifications([]);
       setIsLoadingList(false);
+      setHasLoadedCount(false);
       return;
     }
 
@@ -288,6 +293,7 @@ export function useNotifications({
     notificationCount,
     notifications,
     isLoadingList,
+    hasLoadedCount,
     refreshCount,
     refreshList,
   };

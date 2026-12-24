@@ -22,6 +22,7 @@ interface LeaveBalance {
 }
 
 export default function AdminLeaveBalance() {
+  const toast = useToast();
   const [faculties, setFaculties] = useState<Faculty[]>([]);
   const [selectedFaculty, setSelectedFaculty] = useState<number | null>(null);
   const [balances, setBalances] = useState<LeaveBalance[]>([]);
@@ -69,7 +70,7 @@ export default function AdminLeaveBalance() {
 
   const handleUpdate = async (leaveTypeId: number) => {
     if (!reason || reason.trim().length < 10) {
-      alert('Reason must be at least 10 characters');
+      toast.error('Reason must be at least 10 characters');
       return;
     }
 
@@ -80,11 +81,11 @@ export default function AdminLeaveBalance() {
         new_balance: parseFloat(newBalance),
         reason: reason.trim()
       });
-      alert('Leave balance updated successfully');
+      toast.success('Leave balance updated successfully');
       setEditMode(null);
       if (selectedFaculty) fetchBalances(selectedFaculty);
     } catch (error: any) {
-      alert(error.response?.data?.error || 'Failed to update balance');
+      toast.error(error.response?.data?.error || 'Failed to update balance');
     }
   };
 
@@ -103,7 +104,7 @@ export default function AdminLeaveBalance() {
           <FormSelect
             label="Select Faculty"
             labelClassName="block text-sm font-medium text-gray-700 mb-2"
-            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+            className="form-input px-4"
             value={selectedFaculty || ''}
             onChange={(e) => handleFacultySelect(Number(e.target.value))}
           >
@@ -140,7 +141,7 @@ export default function AdminLeaveBalance() {
           </div>
         )}
 
-        {loading && <p className="text-center text-gray-600">Loading balances...</p>}
+        {loading && <LoadingIndicator message="Loading balances..." className="py-6" />}
 
         {!loading && balances.length > 0 && (
           <div className="bg-white rounded-lg shadow-lg overflow-hidden">
@@ -180,7 +181,7 @@ export default function AdminLeaveBalance() {
                           hideLabel
                           type="number"
                           step="0.5"
-                          className="w-24 px-2 py-1 border rounded"
+                          className="form-input w-24 px-2 py-1"
                           value={newBalance}
                           onChange={(e) => setNewBalance(e.target.value)}
                         />
@@ -218,14 +219,14 @@ export default function AdminLeaveBalance() {
                             <RowActionButton
                               ariaLabel={`Save ${balance.name} balance`}
                               onClick={() => handleUpdate(balance.leave_type_id)}
-                              className="px-3 py-1 bg-green-600 text-white rounded text-sm hover:bg-green-700"
+                              className="btn btn-success px-3 py-1 text-sm"
                             >
                               Save
                             </RowActionButton>
                             <RowActionButton
                               ariaLabel={`Cancel editing ${balance.name} balance`}
                               onClick={() => setEditMode(null)}
-                              className="px-3 py-1 bg-gray-400 text-white rounded text-sm hover:bg-gray-500"
+                              className="btn btn-neutral px-3 py-1 text-sm"
                             >
                               Cancel
                             </RowActionButton>
@@ -235,7 +236,7 @@ export default function AdminLeaveBalance() {
                         <RowActionButton
                           ariaLabel={`Edit ${balance.name} balance`}
                           onClick={() => handleEdit(balance.leave_type_id, balance.balance)}
-                          className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
+                          className="btn btn-primary"
                         >
                           Edit
                         </RowActionButton>

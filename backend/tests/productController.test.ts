@@ -175,7 +175,15 @@ describe('HTTP detail endpoint authorization (GET /api/leave/:id & GET /api/prod
   let baseUrl: string;
 
   const signToken = (id: number, email: string, role: string) =>
-    jwt.sign({ id, email, role }, TEST_SECRET, { expiresIn: '1h' });
+    jwt.sign({ id, email, role, tokenVersion: 1 }, TEST_SECRET, { expiresIn: '1h' });
+
+  const testUsers: Record<number, { email: string; role_name: string }> = {
+    1: { email: 'admin@test.edu', role_name: 'ADMIN' },
+    2: { email: 'superadmin@test.edu', role_name: 'SUPER_ADMIN' },
+    3: { email: 'hod@test.edu', role_name: 'HOD' },
+    101: { email: 'usera@test.edu', role_name: 'FACULTY' },
+    202: { email: 'userb@test.edu', role_name: 'FACULTY' },
+  };
 
   before(async () => {
     process.env.JWT_SECRET = TEST_SECRET;
@@ -195,8 +203,10 @@ describe('HTTP detail endpoint authorization (GET /api/leave/:id & GET /api/prod
   beforeEach(() => {
     clearAuthStatusCache();
     (pool as any).execute = async (sql: string, params?: any[]) => {
-      if (sql.includes('SELECT id, active, deleted, approved FROM faculty WHERE id = ?')) {
-        return [[{ id: params?.[0], active: 1, deleted: 0, approved: 1 }]];
+      if (sql.includes('FROM faculty f') && sql.includes('JOIN roles r ON f.role_id = r.id') && sql.includes('WHERE f.id = ?')) {
+        const id = Number(params?.[0]);
+        const user = testUsers[id];
+        return [user ? [{ id, email: user.email, active: 1, deleted: 0, approved: 1, token_version: 1, role_name: user.role_name }] : []];
       }
       if (sql.includes('FROM leave_applications la')) {
         if (Number(params?.[0]) === 1) {

@@ -24,6 +24,7 @@ interface Faculty {
 }
 
 export default function AdminTimetableAssignment() {
+  const toast = useToast();
   const [files, setFiles] = useState<TimetableFile[]>([]);
   const [faculty, setFaculty] = useState<Faculty[]>([]);
   const [loading, setLoading] = useState(false);
@@ -42,7 +43,7 @@ export default function AdminTimetableAssignment() {
       const res = await api.get('/admin/timetables');
       setFiles(res.data.files);
     } catch (error: any) {
-      alert(error.response?.data?.error || 'Failed to fetch files');
+      toast.error(error.response?.data?.error || 'Failed to fetch files');
     } finally {
       setLoading(false);
     }
@@ -62,12 +63,12 @@ export default function AdminTimetableAssignment() {
 
     try {
       await api.post('/admin/timetables/assign', { fileId, facultyId });
-      alert('Timetable assigned successfully');
+      toast.success('Timetable assigned successfully');
       setSelectedFacultyByFile((prev) => ({ ...prev, [fileId]: '' }));
       fetchFiles();
       fetchFaculty();
     } catch (error: any) {
-      alert(error.response?.data?.error || 'Assignment failed');
+      toast.error(error.response?.data?.error || 'Assignment failed');
     }
   };
 
@@ -76,11 +77,11 @@ export default function AdminTimetableAssignment() {
 
     try {
       await api.post('/admin/timetables/unassign', { facultyId });
-      alert('Timetable unassigned successfully');
+      toast.success('Timetable unassigned successfully');
       fetchFiles();
       fetchFaculty();
     } catch (error: any) {
-      alert(error.response?.data?.error || 'Unassignment failed');
+      toast.error(error.response?.data?.error || 'Unassignment failed');
     }
   };
 
@@ -184,14 +185,14 @@ export default function AdminTimetableAssignment() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 containerClassName="flex-1"
-                className="w-full border rounded px-3 py-2"
+                className="form-input"
               />
               <FormSelect
                 label="Filter by faculty"
                 hideLabel
                 value={selectedFaculty}
                 onChange={(e) => setSelectedFaculty(e.target.value)}
-                className="border rounded px-3 py-2"
+                className="form-input w-auto"
               >
                 <option value="">All Faculty</option>
                 {faculty.map(fac => (

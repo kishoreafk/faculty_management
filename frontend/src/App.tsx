@@ -1,6 +1,7 @@
 import { Component, type ReactNode, Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import Layout from './components/Layout';
+import { ToastProvider } from './components/ToastProvider';
 import { usePageTitle } from './hooks/usePageTitle';
 
 const Login = lazy(() => import('./pages/Login'));
@@ -135,9 +136,11 @@ function AppRoutes() {
 
 function App() {
   return (
-    <BrowserRouter>
-      <AppRoutes />
-    </BrowserRouter>
+    <ToastProvider>
+      <BrowserRouter>
+        <AppRoutes />
+      </BrowserRouter>
+    </ToastProvider>
   );
 }
 

@@ -170,7 +170,7 @@ export default function Dashboard() {
                     )}
                   </div>
                   <h3 className="text-lg font-semibold mb-1">{module.name}</h3>
-                  <p className="text-white/80 text-sm">Click to review</p>
+                  <p className="text-white text-sm">Click to review</p>
                 </Link>
               </motion.div>
             ))}
@@ -178,7 +178,7 @@ export default function Dashboard() {
         ) : (
           (profile?.role_name === 'ADMIN' || profile?.role_name === 'SUPER_ADMIN') && (
             <div className="text-center py-8 text-secondary-600">
-              <CheckCircle className="w-12 h-12 mx-auto mb-3 text-success-500" />
+              <CheckCircle className="w-12 h-12 mx-auto mb-3 text-status-success" />
               <p className="text-lg">No pending actions required</p>
             </div>
           )

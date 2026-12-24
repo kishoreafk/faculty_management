@@ -20,6 +20,7 @@ interface User {
 }
 
 export default function AdminUsers() {
+  const toast = useToast();
   const [users, setUsers] = useState<User[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -76,7 +77,7 @@ export default function AdminUsers() {
       await api.delete(`/admin/users/${id}`, { data: { reason } });
       setRefreshKey((k) => k + 1);
     } catch (error) {
-      alert('Failed to delete user');
+      toast.error('Failed to delete user');
     }
   };
 
@@ -85,7 +86,7 @@ export default function AdminUsers() {
       await api.post(`/admin/users/${id}/restore`);
       setRefreshKey((k) => k + 1);
     } catch (error) {
-      alert('Failed to restore user');
+      toast.error('Failed to restore user');
     }
   };
 
@@ -93,9 +94,9 @@ export default function AdminUsers() {
     if (!confirm('Force logout this user?')) return;
     try {
       await api.post(`/admin/users/${id}/force-logout`);
-      alert('User logged out successfully');
+      toast.success('User logged out successfully');
     } catch (error) {
-      alert('Failed to logout user');
+      toast.error('Failed to logout user');
     }
   };
 
@@ -108,7 +109,7 @@ export default function AdminUsers() {
       setSelectedUsers([]);
       setRefreshKey((k) => k + 1);
     } catch (error) {
-      alert('Failed to delete users');
+      toast.error('Failed to delete users');
     }
   };
 
@@ -117,10 +118,10 @@ export default function AdminUsers() {
     const reason = prompt('Reason for permanent deletion:');
     try {
       await api.delete(`/admin/users/${id}/permanent`, { data: { reason } });
-      alert('User permanently deleted from database');
+      toast.success('User permanently deleted from database');
       setRefreshKey((k) => k + 1);
     } catch (error: any) {
-      alert(error.response?.data?.error || 'Failed to permanently delete user');
+      toast.error(error.response?.data?.error || 'Failed to permanently delete user');
     }
   };
 
@@ -130,11 +131,11 @@ export default function AdminUsers() {
     const reason = prompt('Reason for bulk permanent deletion:');
     try {
       await api.post('/admin/users/bulk-permanent-delete', { ids: selectedUsers, reason });
-      alert('Users permanently deleted from database');
+      toast.success('Users permanently deleted from database');
       setSelectedUsers([]);
       setRefreshKey((k) => k + 1);
     } catch (error: any) {
-      alert(error.response?.data?.error || 'Failed to permanently delete users');
+      toast.error(error.response?.data?.error || 'Failed to permanently delete users');
     }
   };
 
@@ -142,11 +143,11 @@ export default function AdminUsers() {
     if (!confirm('Approve this user registration?')) return;
     try {
       await api.post(`/admin/users/${id}/approve`);
-      alert('User approved successfully');
+      toast.success('User approved successfully');
       setRefreshKey((k) => k + 1);
       window.dispatchEvent(new Event('notificationUpdate'));
     } catch (error: any) {
-      alert(error.response?.data?.error || 'Failed to approve user');
+      toast.error(error.response?.data?.error || 'Failed to approve user');
     }
   };
 
@@ -155,11 +156,11 @@ export default function AdminUsers() {
     const reason = prompt('Reason for rejection:');
     try {
       await api.post(`/admin/users/${id}/reject`, { reason });
-      alert('User registration rejected');
+      toast.success('User registration rejected');
       setRefreshKey((k) => k + 1);
       window.dispatchEvent(new Event('notificationUpdate'));
     } catch (error: any) {
-      alert(error.response?.data?.error || 'Failed to reject user');
+      toast.error(error.response?.data?.error || 'Failed to reject user');
     }
   };
 
@@ -168,12 +169,12 @@ export default function AdminUsers() {
     if (!confirm(`Approve ${selectedUsers.length} user registrations?`)) return;
     try {
       await api.post('/admin/users/bulk-approve', { ids: selectedUsers });
-      alert('Users approved successfully');
+      toast.success('Users approved successfully');
       setSelectedUsers([]);
       setRefreshKey((k) => k + 1);
       window.dispatchEvent(new Event('notificationUpdate'));
     } catch (error: any) {
-      alert(error.response?.data?.error || 'Failed to approve users');
+      toast.error(error.response?.data?.error || 'Failed to approve users');
     }
   };
 
@@ -190,7 +191,7 @@ export default function AdminUsers() {
           <h1 className="text-2xl sm:text-3xl font-bold">User Management</h1>
           <button
             onClick={() => window.location.href = '/admin/users/create'}
-            className="px-4 sm:px-6 py-2 bg-green-600 text-white rounded hover:bg-green-700 text-sm sm:text-base whitespace-nowrap"
+            className="btn btn-success px-4 sm:px-6 py-2 text-sm sm:text-base whitespace-nowrap"
           >
             + Create User
           </button>
@@ -205,9 +206,9 @@ export default function AdminUsers() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             containerClassName="flex-1"
-            className="w-full px-3 sm:px-4 py-2 border rounded text-sm sm:text-base"
+            className="form-input sm:px-4 text-sm sm:text-base"
           />
-          <button onClick={handleSearch} className="px-4 sm:px-6 py-2 bg-blue-600 text-white rounded text-sm sm:text-base whitespace-nowrap">
+          <button onClick={handleSearch} className="btn btn-primary px-4 sm:px-6 py-2 text-sm sm:text-base whitespace-nowrap">
             Search
           </button>
         </div>
@@ -218,7 +219,7 @@ export default function AdminUsers() {
             hideLabel
             value={status}
             onChange={(e) => setStatus(e.target.value)}
-            className="w-full sm:w-auto px-3 sm:px-4 py-2 border rounded text-sm sm:text-base"
+            className="form-input sm:w-auto sm:px-4 text-sm sm:text-base"
           >
             <option value="active">Active</option>
             <option value="deleted">Deleted</option>
@@ -231,7 +232,7 @@ export default function AdminUsers() {
             hideLabel
             value={role}
             onChange={(e) => setRole(e.target.value)}
-            className="w-full sm:w-auto px-3 sm:px-4 py-2 border rounded text-sm sm:text-base"
+            className="form-input sm:w-auto sm:px-4 text-sm sm:text-base"
           >
             <option value="">All Roles</option>
             <option value="FACULTY">Faculty</option>
@@ -241,13 +242,13 @@ export default function AdminUsers() {
 
           {selectedUsers.length > 0 && (
             <>
-              <button onClick={handleBulkApprove} className="px-3 sm:px-4 py-2 bg-green-600 text-white rounded text-sm sm:text-base whitespace-nowrap">
+              <button onClick={handleBulkApprove} className="btn btn-success px-3 sm:px-4 py-2 text-sm sm:text-base whitespace-nowrap">
                 Approve Selected ({selectedUsers.length})
               </button>
-              <button onClick={handleBulkDelete} className="px-3 sm:px-4 py-2 bg-red-600 text-white rounded text-sm sm:text-base whitespace-nowrap">
+              <button onClick={handleBulkDelete} className="btn btn-danger px-3 sm:px-4 py-2 text-sm sm:text-base whitespace-nowrap">
                 Delete Selected ({selectedUsers.length})
               </button>
-              <button onClick={handleBulkPermanentDelete} className="px-3 sm:px-4 py-2 bg-black text-white rounded text-sm sm:text-base whitespace-nowrap">
+              <button onClick={handleBulkPermanentDelete} className="px-3 sm:px-4 py-2 bg-black text-white rounded-lg text-sm sm:text-base whitespace-nowrap">
                 Permanent Delete ({selectedUsers.length})
               </button>
             </>
@@ -256,7 +257,7 @@ export default function AdminUsers() {
       </div>
 
       {loading ? (
-        <div className="text-center py-8">Loading...</div>
+        <LoadingIndicator className="py-8" />
       ) : (
         <>
           <div className="bg-white rounded-lg shadow overflow-hidden">

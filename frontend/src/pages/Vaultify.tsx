@@ -3,6 +3,11 @@ import api from '../utils/api';
 import { formatDateTime } from '../utils/dateFormat';
 import DataTable, { RowActionButton, type DataTableColumn } from '../components/DataTable';
 import { FormField, FormSelect, FormTextarea } from '../components/form';
+import {
+  ALLOWED_UPLOAD_ACCEPT,
+  UPLOAD_GUIDANCE_TEXT,
+  validateClientUploadFile,
+} from '../utils/uploadConstraints';
 
 interface VaultFile {
   id: number;
@@ -23,11 +28,13 @@ interface Category {
 }
 
 export default function Vaultify() {
+  const toast = useToast();
   const [files, setFiles] = useState<VaultFile[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [showUpload, setShowUpload] = useState(false);
+  const [fileError, setFileError] = useState<string | undefined>(undefined);
   const [formData, setFormData] = useState({
     title: '',
     description: '',
@@ -47,7 +54,7 @@ export default function Vaultify() {
       const res = await api.get('/vaultify/my');
       setFiles(res.data.files);
     } catch (error: any) {
-      alert(error.response?.data?.error || 'Failed to fetch files');
+      toast.error(error.response?.data?.error || 'Failed to fetch files');
     } finally {
       setLoading(false);
     }
@@ -62,10 +69,36 @@ export default function Vaultify() {
     }
   };
 
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selectedFile = e.target.files?.[0] || null;
+    if (!selectedFile) {
+      setFileError(undefined);
+      setFormData({ ...formData, file: null });
+      return;
+    }
+
+    const validationError = validateClientUploadFile(selectedFile);
+    if (validationError) {
+      setFileError(validationError);
+      setFormData({ ...formData, file: null });
+      e.target.value = '';
+      return;
+    }
+
+    setFileError(undefined);
+    setFormData({ ...formData, file: selectedFile });
+  };
+
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.file) {
-      alert('Please select a file');
+      toast.error('Please select a file');
+      return;
+    }
+
+    const validationError = validateClientUploadFile(formData.file);
+    if (validationError) {
+      setFileError(validationError);
       return;
     }
 
@@ -81,12 +114,13 @@ export default function Vaultify() {
       await api.post('/vaultify/upload', data, {
         headers: { 'Content-Type': 'multipart/form-data' }
       });
-      alert('File uploaded successfully');
+      toast.success('File uploaded successfully');
       setShowUpload(false);
+      setFileError(undefined);
       setFormData({ title: '', description: '', category_id: '', visibility: 'PRIVATE', file: null });
       fetchFiles();
     } catch (error: any) {
-      alert(error.response?.data?.error || 'Upload failed');
+      toast.error(error.response?.data?.error || 'Upload failed');
     } finally {
       setUploading(false);
     }
@@ -106,7 +140,7 @@ export default function Vaultify() {
       const url = URL.createObjectURL(blob);
       window.open(url, '_blank');
     } catch (error) {
-      alert('Failed to preview file');
+      toast.error('Failed to preview file');
     }
   };
 
@@ -114,10 +148,10 @@ export default function Vaultify() {
     if (!confirm(`Delete "${title}"?`)) return;
     try {
       await api.delete(`/vaultify/files/${id}`);
-      alert('File deleted successfully');
+      toast.success('File deleted successfully');
       fetchFiles();
     } catch (error: any) {
-      alert(error.response?.data?.error || 'Failed to delete file');
+      toast.error(error.response?.data?.error || 'Failed to delete file');
     }
   };
 
@@ -127,7 +161,7 @@ export default function Vaultify() {
           <h1 className="text-3xl font-bold">Vaultify - Document Safe</h1>
           <button
             onClick={() => setShowUpload(!showUpload)}
-            className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700"
+            className="btn btn-primary"
           >
             {showUpload ? 'Cancel' : 'Upload Document'}
           </button>
@@ -144,14 +178,14 @@ export default function Vaultify() {
                 value={formData.title}
                 onChange={(e) => setFormData({ ...formData, title: e.target.value })}
                 labelClassName="block text-sm font-medium mb-1"
-                className="w-full border rounded px-3 py-2"
+                className="form-input"
               />
               <FormTextarea
                 label="Description"
                 value={formData.description}
                 onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                 labelClassName="block text-sm font-medium mb-1"
-                className="w-full border rounded px-3 py-2"
+                className="form-input"
                 rows={3}
               />
               <FormSelect
@@ -159,7 +193,7 @@ export default function Vaultify() {
                 value={formData.category_id}
                 onChange={(e) => setFormData({ ...formData, category_id: e.target.value })}
                 labelClassName="block text-sm font-medium mb-1"
-                className="w-full border rounded px-3 py-2"
+                className="form-input"
               >
                 <option value="">Select Category</option>
                 {categories.map(cat => (
@@ -171,7 +205,7 @@ export default function Vaultify() {
                 value={formData.visibility}
                 onChange={(e) => setFormData({ ...formData, visibility: e.target.value })}
                 labelClassName="block text-sm font-medium mb-1"
-                className="w-full border rounded px-3 py-2"
+                className="form-input"
               >
                 <option value="PRIVATE">Private</option>
                 <option value="DEPARTMENT">Department</option>
@@ -181,14 +215,15 @@ export default function Vaultify() {
                 label="File *"
                 type="file"
                 required
-                onChange={(e) => setFormData({ ...formData, file: e.target.files?.[0] || null })}
+                accept={ALLOWED_UPLOAD_ACCEPT}
+                onChange={handleFileChange}
                 labelClassName="block text-sm font-medium mb-1"
-                className="w-full border rounded px-3 py-2"
+                className="form-input"
               />
               <button
                 type="submit"
                 disabled={uploading}
-                className="bg-green-600 text-white px-6 py-2 rounded hover:bg-green-700 disabled:bg-gray-400"
+                className="btn btn-success px-6"
               >
                 {uploading ? 'Uploading...' : 'Upload'}
               </button>

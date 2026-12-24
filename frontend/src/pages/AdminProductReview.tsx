@@ -4,10 +4,12 @@ import { useNavigate } from 'react-router-dom';
 import { CheckCircle, XCircle } from 'lucide-react';
 import api from '../utils/api';
 import { formatDate, formatDateTime } from '../utils/dateFormat';
+import { useToast } from '../components/ToastProvider';
 import { FormTextarea } from '../components/form';
 
 export default function AdminProductReview() {
   const navigate = useNavigate();
+  const toast = useToast();
   const [requests, setRequests] = useState<any[]>([]);
   const [selectedRequest, setSelectedRequest] = useState<any>(null);
   const [reason, setReason] = useState('');
@@ -47,16 +49,14 @@ export default function AdminProductReview() {
 
   const submitReview = async () => {
     if (!reason.trim()) {
-      alert('Please provide a reason');
+      toast.error('Please provide a reason');
       return;
     }
 
-
-    
     setLoading(true);
     try {
       await api.put(`/admin/product-requests/${selectedRequest.id}/review`, { action: reviewAction, reason });
-      alert(`Request ${reviewAction?.toLowerCase()}`);
+      toast.success(`Request ${reviewAction?.toLowerCase()}`);
       
       const res = await api.get(`/product-requests/${selectedRequest.id}`);
       setSelectedRequest(res.data);
@@ -65,7 +65,7 @@ export default function AdminProductReview() {
       setReason('');
       window.dispatchEvent(new Event('notificationUpdate'));
     } catch (err: any) {
-      alert(err.response?.data?.error || 'Review failed');
+      toast.error(err.response?.data?.error || 'Review failed');
     }
     setLoading(false);
   };
@@ -80,7 +80,7 @@ export default function AdminProductReview() {
           </div>
           <button
             onClick={() => navigate('/admin/product-log')}
-            className="bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700 transition font-medium"
+            className="btn btn-primary px-6"
           >
             📋 View Product Request Log
           </button>
@@ -128,7 +128,7 @@ export default function AdminProductReview() {
                       const res = await api.get(`/product-requests/${req.id}`);
                       setSelectedRequest(res.data);
                     }}
-                    className="ml-4 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700"
+                    className="btn btn-primary ml-4"
                   >
                     View Details
                   </button>
@@ -163,14 +163,17 @@ export default function AdminProductReview() {
           </div>
         </div>
 
-        {selectedRequest && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="bg-white rounded-lg p-6 max-w-md w-full"
-            >
-              <h2 className="text-xl font-bold mb-4">Request Details</h2>
+        <Modal
+          open={Boolean(selectedRequest)}
+          onOpenChange={(open) => {
+            if (!open) setSelectedRequest(null);
+          }}
+          title="Request Details"
+          maxWidthClassName="max-w-md"
+          zIndexClassName="z-50"
+        >
+          {selectedRequest && (
+            <>
               <div className="mb-4">
                 <p className="font-medium text-lg">{selectedRequest.item_name}</p>
                 <div className="mt-3 space-y-2 text-sm">
@@ -193,14 +196,14 @@ export default function AdminProductReview() {
                   <button
                     onClick={() => handleReview('APPROVED')}
                     disabled={loading}
-                    className="flex-1 flex items-center justify-center gap-2 bg-green-600 text-white py-2 rounded-lg hover:bg-green-700 disabled:opacity-50"
+                    className="flex-1 flex items-center justify-center gap-2 bg-green-600 text-white py-2 rounded-lg hover:bg-green-700 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500 focus-visible:ring-offset-2"
                   >
                     <CheckCircle size={18} /> Approve
                   </button>
                   <button
                     onClick={() => handleReview('REJECTED')}
                     disabled={loading}
-                    className="flex-1 flex items-center justify-center gap-2 bg-red-600 text-white py-2 rounded-lg hover:bg-red-700 disabled:opacity-50"
+                    className="flex-1 flex items-center justify-center gap-2 bg-red-600 text-white py-2 rounded-lg hover:bg-red-700 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2"
                   >
                     <XCircle size={18} /> Reject
                   </button>
@@ -222,61 +225,61 @@ export default function AdminProductReview() {
               
               <button
                 onClick={() => { setSelectedRequest(null); }}
-                className="w-full mt-2 bg-gray-300 py-2 rounded-lg hover:bg-gray-400"
+                className="w-full mt-2 bg-gray-300 py-2 rounded-lg hover:bg-gray-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
               >
                 Close
               </button>
-            </motion.div>
-          </div>
-        )}
+            </>
+          )}
+        </Modal>
 
         {/* Reason Modal */}
-        {showReasonModal && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-[60]">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="bg-white rounded-lg p-6 max-w-md w-full"
+        <Modal
+          open={showReasonModal}
+          onOpenChange={(open) => {
+            if (!open) {
+              setShowReasonModal(false);
+              setReason('');
+            }
+          }}
+          title={`${reviewAction === 'APPROVED' ? 'Approve' : 'Reject'} Product Request`}
+          description={`Please provide a reason for ${reviewAction?.toLowerCase()} this product request.`}
+          maxWidthClassName="max-w-md"
+          zIndexClassName="z-[60]"
+        >
+          <FormTextarea
+            label={`Reason for ${reviewAction?.toLowerCase() ?? 'reviewing'} product request`}
+            hideLabel
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="Enter reason..."
+            className="w-full border rounded-lg p-3 mb-4 min-h-[100px] focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            autoFocus
+          />
+          <div className="flex gap-2">
+            <button
+              onClick={submitReview}
+              disabled={loading || !reason.trim()}
+              className={`flex-1 py-2 rounded-lg font-medium text-white transition disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 ${
+                reviewAction === 'APPROVED'
+                  ? 'bg-green-600 hover:bg-green-700 focus-visible:ring-green-500'
+                  : 'bg-red-600 hover:bg-red-700 focus-visible:ring-red-500'
+              }`}
             >
-              <h2 className="text-xl font-bold mb-4">
-                {reviewAction === 'APPROVED' ? 'Approve' : 'Reject'} Product Request
-              </h2>
-              <p className="text-sm text-gray-600 mb-4">
-                Please provide a reason for {reviewAction?.toLowerCase()} this product request.
-              </p>
-              <FormTextarea
-                label={`Reason for ${reviewAction?.toLowerCase() ?? 'reviewing'} product request`}
-                hideLabel
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                placeholder="Enter reason..."
-                className="w-full border rounded-lg p-3 mb-4 min-h-[100px] focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                autoFocus
-              />
-              <div className="flex gap-2">
-                <button
-                  onClick={submitReview}
-                  disabled={loading || !reason.trim()}
-                  className={`flex-1 py-2 rounded-lg font-medium text-white transition disabled:opacity-50 ${
-                    reviewAction === 'APPROVED' ? 'bg-green-600 hover:bg-green-700' : 'bg-red-600 hover:bg-red-700'
-                  }`}
-                >
-                  {loading ? 'Processing...' : 'Confirm'}
-                </button>
-                <button
-                  onClick={() => {
-                    setShowReasonModal(false);
-                    setReason('');
-                  }}
-                  disabled={loading}
-                  className="flex-1 bg-gray-300 py-2 rounded-lg hover:bg-gray-400 transition disabled:opacity-50"
-                >
-                  Cancel
-                </button>
-              </div>
-            </motion.div>
+              {loading ? 'Processing...' : 'Confirm'}
+            </button>
+            <button
+              onClick={() => {
+                setShowReasonModal(false);
+                setReason('');
+              }}
+              disabled={loading}
+              className="flex-1 bg-gray-300 py-2 rounded-lg hover:bg-gray-400 transition disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+            >
+              Cancel
+            </button>
           </div>
-        )}
+        </Modal>
       </div>
     </div>
   );

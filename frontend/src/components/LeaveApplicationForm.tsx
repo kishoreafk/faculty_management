@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import api from '../utils/api';
+import StatusBanner from './StatusBanner';
+import { useToast } from './ToastProvider';
 import { FormCheckbox, FormField, FormSelect, FormTextarea } from './form';
 
 interface LeaveFormProps {
@@ -8,15 +10,43 @@ interface LeaveFormProps {
   userProfile: any;
 }
 
+interface LeaveFormValues {
+  leave_type_id: string;
+  leave_category: string;
+  start_date: string;
+  end_date: string;
+  total_days: number;
+  contact_during_leave: string;
+  reason: string;
+  is_during_exam: boolean;
+  remarks: string;
+  confirm_accuracy: boolean;
+}
+
 export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFormProps) {
-  const { register, handleSubmit, watch, setValue, reset } = useForm();
+  const {
+    register,
+    handleSubmit,
+    watch,
+    setValue,
+    reset,
+    formState: { errors },
+  } = useForm<LeaveFormValues>({
+    shouldFocusError: false,
+    defaultValues: {
+      leave_category: 'FULL_DAY',
+    },
+  });
+  const toast = useToast();
   const [balances, setBalances] = useState<any[]>([]);
   const [alternateFaculty, setAlternateFaculty] = useState<any[]>([]);
   const [adjustments, setAdjustments] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  const [formError, setFormError] = useState('');
 
   const startDate = watch('start_date');
   const endDate = watch('end_date');
+  const leaveCategory = watch('leave_category');
   const selectedLeaveType = watch('leave_type_id');
 
   const isTeachingFaculty = userProfile?.faculty_category === 'Teaching';
@@ -30,12 +60,16 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
 
   useEffect(() => {
     if (startDate && endDate) {
-      const start = new Date(startDate);
-      const end = new Date(endDate);
-      const days = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1;
-      setValue('total_days', days > 0 ? days : 0);
+      if (leaveCategory === 'HALF_DAY') {
+        setValue('total_days', startDate === endDate ? 0.5 : 0);
+      } else {
+        const start = new Date(startDate);
+        const end = new Date(endDate);
+        const days = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+        setValue('total_days', days > 0 ? days : 0);
+      }
     }
-  }, [startDate, endDate]);
+  }, [startDate, endDate, setValue]);
 
   const loadBalances = async () => {
     try {
@@ -58,6 +92,7 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
   };
 
   const addAdjustment = () => {
+    setFormError('');
     setAdjustments([...adjustments, {
       date: '',
       period: '',
@@ -79,36 +114,59 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
     setAdjustments(updated);
   };
 
-  const onSubmit = async (data: any) => {
+  const onSubmit = async (data: LeaveFormValues) => {
+    setFormError('');
     try {
       setLoading(true);
       
       if (isTeachingFaculty && adjustments.length === 0) {
-        alert('Teaching faculty must provide alternate arrangements');
+        setFormError('Teaching faculty must provide alternate arrangements');
         return;
       }
 
+      if (isTeachingFaculty) {
+        const hasIncompleteAdjustment = adjustments.some(
+          (adj) =>
+            !adj.date ||
+            !adj.period?.trim() ||
+            !adj.subject?.trim() ||
+            !adj.class_section?.trim() ||
+            !adj.alternate_faculty_id
+        );
+        if (hasIncompleteAdjustment) {
+          setFormError('Please complete all required fields for each alternate faculty arrangement.');
+          return;
+        }
+      }
+
+      const { confirm_accuracy: _confirmAccuracy, ...leaveData } = data;
       const payload = {
-        ...data,
+        ...leaveData,
         adjustments: isTeachingFaculty ? adjustments : []
       };
 
       await api.post('/leave/apply', payload);
-      alert('Leave application submitted successfully');
+      toast.success('Leave application submitted successfully');
       reset();
       setAdjustments([]);
       onSuccess();
     } catch (err: any) {
-      alert(err.response?.data?.error || 'Failed to apply leave');
+      setFormError(err.response?.data?.error || 'Failed to apply leave');
     } finally {
       setLoading(false);
     }
   };
 
+  const onInvalid = () => {
+    setFormError('Please fix the highlighted errors before submitting your leave application.');
+  };
+
   const selectedBalance = balances.find(b => b.leave_type_id == selectedLeaveType);
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+    <form onSubmit={handleSubmit(onSubmit, onInvalid)} noValidate className="space-y-6">
+      <StatusBanner variant="error" message={formError} onDismiss={() => setFormError('')} />
+
       {/* Faculty Info - Auto-filled */}
       <div className="bg-gray-50 p-4 rounded-lg">
         <h3 className="font-semibold mb-3">Faculty Information</h3>
@@ -123,17 +181,21 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
       {/* Leave Details */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <FormSelect
-          {...register('leave_type_id')}
+          id="leave-type"
+          {...register('leave_type_id', { required: 'Please select a leave type' })}
           label="Leave Type *"
+          aria-invalid={errors.leave_type_id ? 'true' : 'false'}
+          error={errors.leave_type_id?.message}
           labelClassName="block text-sm font-medium mb-1"
-          className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-          required
+          className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none ${errors.leave_type_id ? 'border-danger-500' : ''}`}
           helperText={
-            selectedBalance && (
-              <p className="text-xs text-gray-500 mt-1">
-                Balance: {selectedBalance.balance?.toFixed(1)} | Reserved: {selectedBalance.reserved?.toFixed(1)}
-              </p>
-            )
+            <div aria-live="polite" aria-atomic="true" className="mt-1">
+              {selectedBalance && (
+                <p className="text-xs text-gray-500">
+                  Balance: {selectedBalance.balance?.toFixed(1)} | Reserved: {selectedBalance.reserved?.toFixed(1)}
+                </p>
+              )}
+            </div>
           }
         >
           <option value="">Select Leave Type</option>
@@ -145,10 +207,11 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
         </FormSelect>
 
         <FormSelect
+          id="leave-category"
           {...register('leave_category')}
           label="Leave Category"
           labelClassName="block text-sm font-medium mb-1"
-          className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+          className="form-input px-4"
         >
           <option value="FULL_DAY">Full Day</option>
           <option value="HALF_DAY">Half Day</option>
@@ -156,56 +219,69 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
         </FormSelect>
 
         <FormField
-          {...register('start_date')}
+          id="leave-start-date"
+          {...register('start_date', { required: 'Start date is required' })}
           label="Start Date *"
           type="date"
           min={new Date().toISOString().split('T')[0]}
+          aria-invalid={errors.start_date ? 'true' : 'false'}
+          error={errors.start_date?.message}
           labelClassName="block text-sm font-medium mb-1"
-          className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-          required
+          className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none ${errors.start_date ? 'border-danger-500' : ''}`}
         />
 
         <FormField
-          {...register('end_date')}
+          id="leave-end-date"
+          {...register('end_date', {
+            required: 'End date is required',
+            validate: (value) =>
+              !startDate || value >= startDate || 'End date cannot be earlier than start date',
+          })}
           label="End Date *"
           type="date"
           min={startDate || new Date().toISOString().split('T')[0]}
+          aria-invalid={errors.end_date ? 'true' : 'false'}
+          error={errors.end_date?.message}
           labelClassName="block text-sm font-medium mb-1"
-          className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-          required
+          className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none ${errors.end_date ? 'border-danger-500' : ''}`}
         />
 
         <FormField
+          id="leave-total-days"
           {...register('total_days')}
           label="Total Days *"
           type="number"
           step="0.5"
           labelClassName="block text-sm font-medium mb-1"
-          className="w-full px-4 py-2 border rounded-lg bg-gray-50"
+          className="form-input px-4 bg-gray-50"
           readOnly
         />
 
         <FormField
+          id="leave-contact"
           {...register('contact_during_leave')}
           label="Contact During Leave"
           type="text"
           placeholder="Phone/Email"
           labelClassName="block text-sm font-medium mb-1"
-          className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+          className="form-input px-4"
         />
       </div>
 
       <FormTextarea
-        {...register('reason')}
+        id="leave-reason"
+        {...register('reason', { required: 'Reason for leave is required' })}
         label="Reason for Leave *"
         rows={3}
+        aria-invalid={errors.reason ? 'true' : 'false'}
+        error={errors.reason?.message}
         labelClassName="block text-sm font-medium mb-1"
-        className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+        className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none ${errors.reason ? 'border-danger-500' : ''}`}
         placeholder="Provide detailed justification"
-        required
       />
 
       <FormCheckbox
+        id="leave-during-exam"
         {...register('is_during_exam')}
         label="Leave overlaps with exam duty or academic event"
         containerClassName="flex items-center"
@@ -214,11 +290,12 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
       />
 
       <FormTextarea
+        id="leave-remarks"
         {...register('remarks')}
         label="Additional Remarks"
         rows={2}
         labelClassName="block text-sm font-medium mb-1"
-        className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+        className="form-input px-4"
         placeholder="Optional notes"
       />
 
@@ -227,7 +304,7 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
         <div className="border-t pt-6">
           <div className="flex justify-between items-center mb-4">
             <h3 className="font-semibold text-lg">Alternate Faculty Assignment *</h3>
-            <button type="button" onClick={addAdjustment} className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm">
+            <button type="button" onClick={addAdjustment} className="btn btn-success text-sm">
               + Add Adjustment
             </button>
           </div>
@@ -247,7 +324,7 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
                 aria-label={`Remove Alternate Faculty Assignment ${index + 1}`}
                 className="absolute top-2 right-2 text-red-600 hover:text-red-800 font-bold"
               >
-                ✕
+                <span aria-hidden="true">✕</span>
               </button>
 
               <div className="clear-both grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -259,7 +336,7 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
                   min={startDate}
                   max={endDate}
                   labelClassName="block text-sm font-medium mb-1"
-                  className="w-full px-3 py-2 border rounded-lg"
+                  className="form-input"
                   required
                 />
 
@@ -270,7 +347,7 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
                   onChange={(e) => updateAdjustment(index, 'period', e.target.value)}
                   placeholder="e.g., 10:00-11:00"
                   labelClassName="block text-sm font-medium mb-1"
-                  className="w-full px-3 py-2 border rounded-lg"
+                  className="form-input"
                   required
                 />
 
@@ -281,7 +358,7 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
                   onChange={(e) => updateAdjustment(index, 'subject', e.target.value)}
                   placeholder="e.g., CS-301"
                   labelClassName="block text-sm font-medium mb-1"
-                  className="w-full px-3 py-2 border rounded-lg"
+                  className="form-input"
                   required
                 />
 
@@ -292,7 +369,7 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
                   onChange={(e) => updateAdjustment(index, 'class_section', e.target.value)}
                   placeholder="e.g., CSE - III Year A"
                   labelClassName="block text-sm font-medium mb-1"
-                  className="w-full px-3 py-2 border rounded-lg"
+                  className="form-input"
                   required
                 />
 
@@ -303,7 +380,7 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
                   onChange={(e) => updateAdjustment(index, 'room_no', e.target.value)}
                   placeholder="e.g., Lab-201"
                   labelClassName="block text-sm font-medium mb-1"
-                  className="w-full px-3 py-2 border rounded-lg"
+                  className="form-input"
                 />
 
                 <FormSelect
@@ -311,7 +388,7 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
                   value={adj.alternate_faculty_id}
                   onChange={(e) => updateAdjustment(index, 'alternate_faculty_id', e.target.value)}
                   labelClassName="block text-sm font-medium mb-1"
-                  className="w-full px-3 py-2 border rounded-lg"
+                  className="form-input"
                   required
                 >
                   <option value="">Select Faculty</option>
@@ -328,7 +405,7 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
                   placeholder="Additional notes"
                   containerClassName="md:col-span-3"
                   labelClassName="block text-sm font-medium mb-1"
-                  className="w-full px-3 py-2 border rounded-lg"
+                  className="form-input"
                 />
               </div>
             </fieldset>
@@ -338,14 +415,19 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
 
       {/* Acknowledgement */}
       <FormCheckbox
+        id="leave-confirm-accuracy"
+        {...register('confirm_accuracy', {
+          required: 'Please confirm that all information provided is accurate',
+        })}
         label="I confirm that all information provided is correct and accurate. *"
+        aria-invalid={errors.confirm_accuracy ? 'true' : 'false'}
+        error={errors.confirm_accuracy?.message}
         containerClassName="flex items-start"
         className="mt-1 mr-2"
         labelClassName="text-sm"
-        required
       />
 
-      <button type="submit" disabled={loading} className="w-full bg-blue-600 text-white py-3 rounded-lg hover:bg-blue-700 transition font-medium disabled:bg-gray-400">
+      <button type="submit" disabled={loading} className="btn btn-primary w-full py-3">
         {loading ? 'Submitting...' : 'Submit Leave Application'}
       </button>
     </form>

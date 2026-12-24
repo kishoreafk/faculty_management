@@ -6,7 +6,6 @@ import api from '../utils/api';
 import { formatDate, formatDateTime } from '../utils/dateFormat';
 import DataTable, { RowActionButton, type DataTableColumn } from '../components/DataTable';
 import { FormField, FormTextarea } from '../components/form';
-import IconButton from '../components/IconButton';
 
 export default function ProductRequests() {
   const [requests, setRequests] = useState<any[]>([]);
@@ -26,12 +25,12 @@ export default function ProductRequests() {
   const onSubmit = async (data: any) => {
     try {
       await api.post('/product-requests', data);
-      alert('Request submitted successfully');
+      toast.success('Request submitted successfully');
       reset();
       setShowForm(false);
       loadRequests();
     } catch (err: any) {
-      alert(err.response?.data?.error || 'Failed to submit request');
+      toast.error(err.response?.data?.error || 'Failed to submit request');
     }
   };
 
@@ -49,10 +48,10 @@ export default function ProductRequests() {
     
     try {
       await api.delete(`/product-requests/${id}`);
-      alert('Request deleted successfully');
+      toast.success('Request deleted successfully');
       loadRequests();
     } catch (err: any) {
-      alert(err.response?.data?.error || 'Failed to delete request');
+      toast.error(err.response?.data?.error || 'Failed to delete request');
     }
   };
 
@@ -61,7 +60,7 @@ export default function ProductRequests() {
       const res = await api.get(`/product-requests/${req.id}`);
       setSelectedRequest(res.data);
     } catch (err: any) {
-      alert(err.response?.data?.error || 'Failed to load details');
+      toast.error(err.response?.data?.error || 'Failed to load details');
     }
   };
 
@@ -74,7 +73,7 @@ export default function ProductRequests() {
           </h1>
           <button
             onClick={() => setShowForm(!showForm)}
-            className="flex items-center justify-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 text-sm sm:text-base"
+            className="btn btn-primary gap-2 text-sm sm:text-base"
           >
             <Plus size={18} /> New Request
           </button>
@@ -92,7 +91,7 @@ export default function ProductRequests() {
                 {...register('item_name')}
                 label="Item Name"
                 labelClassName="block text-sm font-medium mb-1"
-                className="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                className="form-input sm:px-4"
                 required
               />
               <FormField
@@ -101,7 +100,7 @@ export default function ProductRequests() {
                 type="number"
                 min="1"
                 labelClassName="block text-sm font-medium mb-1"
-                className="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                className="form-input sm:px-4"
                 required
               />
               <FormTextarea
@@ -109,15 +108,15 @@ export default function ProductRequests() {
                 label="Reason/Purpose"
                 containerClassName="sm:col-span-2"
                 labelClassName="block text-sm font-medium mb-1"
-                className="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                className="form-input sm:px-4"
                 rows={3}
                 required
               />
               <div className="sm:col-span-2 flex flex-col sm:flex-row gap-2">
-                <button type="submit" className="bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700 font-medium">
+                <button type="submit" className="btn btn-primary px-6">
                   Submit
                 </button>
-                <button type="button" onClick={() => setShowForm(false)} className="bg-gray-300 text-gray-700 px-6 py-2 rounded-lg hover:bg-gray-400 font-medium">
+                <button type="button" onClick={() => setShowForm(false)} className="btn btn-secondary px-6">
                   Cancel
                 </button>
               </div>
@@ -147,7 +146,7 @@ export default function ProductRequests() {
                     <>
                       <div className="font-medium text-sm">{req.item_name}</div>
                       <div className="text-xs text-gray-500 mt-1">{req.reason}</div>
-                      <div className="text-xs text-gray-400 mt-1 lg:hidden">
+                      <div className="text-xs text-muted-aa mt-1 lg:hidden">
                         {formatDate(req.created_at)}
                       </div>
                     </>
@@ -231,51 +230,48 @@ export default function ProductRequests() {
         </div>
       </div>
 
-      {selectedRequest && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50" onClick={() => setSelectedRequest(null)}>
-          <div className="bg-white rounded-lg p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <div className="flex justify-between items-start mb-4">
-              <h2 className="text-xl font-bold">Product Request Details</h2>
-              <IconButton
-                onClick={() => setSelectedRequest(null)}
-                className="text-gray-500 hover:text-gray-700 text-2xl"
-                ariaLabel="Close product request details"
-              >
-                <span aria-hidden="true">&times;</span>
-              </IconButton>
+      <Modal
+        open={Boolean(selectedRequest)}
+        onOpenChange={(open) => {
+          if (!open) setSelectedRequest(null);
+        }}
+        title="Product Request Details"
+        showCloseButton
+        closeButtonAriaLabel="Close product request details"
+        maxWidthClassName="max-w-2xl"
+        contentClassName="max-h-[90vh] overflow-y-auto"
+      >
+        {selectedRequest && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-4 text-sm">
+              <div><span className="font-medium">Item:</span> {selectedRequest.item_name}</div>
+              <div><span className="font-medium">Quantity:</span> {selectedRequest.quantity}</div>
+              <div><span className="font-medium">Status:</span> <span className={`px-2 py-1 rounded text-xs ${getStatusColor(selectedRequest.status)}`}>{selectedRequest.status}</span></div>
+              <div><span className="font-medium">Date:</span> {formatDate(selectedRequest.created_at)}</div>
             </div>
             
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-4 text-sm">
-                <div><span className="font-medium">Item:</span> {selectedRequest.item_name}</div>
-                <div><span className="font-medium">Quantity:</span> {selectedRequest.quantity}</div>
-                <div><span className="font-medium">Status:</span> <span className={`px-2 py-1 rounded text-xs ${getStatusColor(selectedRequest.status)}`}>{selectedRequest.status}</span></div>
-                <div><span className="font-medium">Date:</span> {formatDate(selectedRequest.created_at)}</div>
-              </div>
-              
-              <div>
-                <p className="font-medium mb-1">Reason:</p>
-                <p className="text-sm text-gray-700 bg-gray-50 p-3 rounded">{selectedRequest.reason}</p>
-              </div>
-
-              {selectedRequest.status !== 'PENDING' && selectedRequest.admin_reason && (
-                <div className={`p-4 rounded-lg ${
-                  selectedRequest.status === 'APPROVED' ? 'bg-green-50 border border-green-200' : 'bg-red-50 border border-red-200'
-                }`}>
-                  <p className="font-medium mb-2">
-                    {selectedRequest.status === 'APPROVED' ? '✓ Approved' : '✗ Rejected'} by {selectedRequest.admin_name || 'Admin'}
-                  </p>
-                  <p className="text-sm text-gray-700 mb-1"><span className="font-medium">Reason:</span></p>
-                  <p className="text-sm text-gray-700 bg-white p-3 rounded">{selectedRequest.admin_reason}</p>
-                  {selectedRequest.reviewed_at && (
-                    <p className="text-xs text-gray-500 mt-2">Reviewed at: {formatDateTime(selectedRequest.reviewed_at)}</p>
-                  )}
-                </div>
-              )}
+            <div>
+              <p className="font-medium mb-1">Reason:</p>
+              <p className="text-sm text-gray-700 bg-gray-50 p-3 rounded">{selectedRequest.reason}</p>
             </div>
+
+            {selectedRequest.status !== 'PENDING' && selectedRequest.admin_reason && (
+              <div className={`p-4 rounded-lg ${
+                selectedRequest.status === 'APPROVED' ? 'bg-green-50 border border-green-200' : 'bg-red-50 border border-red-200'
+              }`}>
+                <p className="font-medium mb-2">
+                  {selectedRequest.status === 'APPROVED' ? '✓ Approved' : '✗ Rejected'} by {selectedRequest.admin_name || 'Admin'}
+                </p>
+                <p className="text-sm text-gray-700 mb-1"><span className="font-medium">Reason:</span></p>
+                <p className="text-sm text-gray-700 bg-white p-3 rounded">{selectedRequest.admin_reason}</p>
+                {selectedRequest.reviewed_at && (
+                  <p className="text-xs text-gray-500 mt-2">Reviewed at: {formatDateTime(selectedRequest.reviewed_at)}</p>
+                )}
+              </div>
+            )}
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
     </div>
   );
 }

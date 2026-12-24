@@ -1,10 +1,14 @@
 import { useState, useEffect } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import api from '../utils/api';
+import LoadingIndicator from '../components/LoadingIndicator';
+import { useToast } from '../components/ToastProvider';
 import { FormCheckbox, FormField } from '../components/form';
 
 export default function AdminUserDetail() {
   const { id } = useParams();
+  const navigate = useNavigate();
+  const toast = useToast();
   const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
@@ -33,11 +37,11 @@ export default function AdminUserDetail() {
         forceReset,
         reason: 'Password reset by admin'
       });
-      alert('Password updated successfully');
+      toast.success('Password updated successfully');
       setShowPasswordModal(false);
       setPassword('');
     } catch (error) {
-      alert('Failed to update password');
+      toast.error('Failed to update password');
     }
   };
 
@@ -46,10 +50,10 @@ export default function AdminUserDetail() {
     if (!role) return;
     try {
       await api.post(`/admin/users/${id}/promote`, { role: role.toUpperCase() });
-      alert('User role updated');
+      toast.success('User role updated');
       fetchUser();
     } catch (error) {
-      alert('Failed to update role');
+      toast.error('Failed to update role');
     }
   };
 
@@ -57,9 +61,9 @@ export default function AdminUserDetail() {
     if (!confirm('Force logout this user?')) return;
     try {
       await api.post(`/admin/users/${id}/force-logout`);
-      alert('User logged out successfully');
+      toast.success('User logged out successfully');
     } catch (error) {
-      alert('Failed to logout user');
+      toast.error('Failed to logout user');
     }
   };
 
@@ -68,14 +72,14 @@ export default function AdminUserDetail() {
     const reason = prompt('Reason for permanent deletion:');
     try {
       await api.delete(`/admin/users/${id}/permanent`, { data: { reason } });
-      alert('User permanently deleted from database');
-      window.location.href = '/admin/users';
+      toast.success('User permanently deleted from database');
+      navigate('/admin/users');
     } catch (error: any) {
-      alert(error.response?.data?.error || 'Failed to permanently delete user');
+      toast.error(error.response?.data?.error || 'Failed to permanently delete user');
     }
   };
 
-  if (loading) return <div className="p-6">Loading...</div>;
+  if (loading) return <LoadingIndicator className="p-6" />;
   if (!user) return <div className="p-6">User not found</div>;
 
   return (
@@ -180,19 +184,19 @@ export default function AdminUserDetail() {
             <div className="space-y-2">
               <button
                 onClick={() => setShowPasswordModal(true)}
-                className="w-full px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
+                className="btn btn-primary w-full"
               >
                 Change Password
               </button>
               <button
                 onClick={handlePromote}
-                className="w-full px-4 py-2 bg-purple-600 text-white rounded hover:bg-purple-700"
+                className="w-full px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700"
               >
                 Change Role
               </button>
               <button
                 onClick={handleForceLogout}
-                className="w-full px-4 py-2 bg-orange-600 text-white rounded hover:bg-orange-700"
+                className="btn btn-warning w-full"
               >
                 Force Logout
               </button>
@@ -207,46 +211,47 @@ export default function AdminUserDetail() {
         </div>
       </div>
 
-      {showPasswordModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center">
-          <div className="bg-white rounded-lg p-6 w-96">
-            <h3 className="text-xl font-semibold mb-4">Change Password</h3>
-            <FormField
-              label="New Password"
-              hideLabel
-              type="password"
-              autoComplete="new-password"
-              placeholder="New Password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              containerClassName="mb-4"
-              className="w-full px-4 py-2 border rounded"
-            />
-            <FormCheckbox
-              label="Force password reset on next login"
-              checked={forceReset}
-              onChange={(e) => setForceReset(e.target.checked)}
-              containerClassName="flex items-center mb-4"
-              className="mr-2"
-              labelClassName="text-base"
-            />
-            <div className="flex gap-2">
-              <button
-                onClick={handleChangePassword}
-                className="flex-1 px-4 py-2 bg-blue-600 text-white rounded"
-              >
-                Update
-              </button>
-              <button
-                onClick={() => setShowPasswordModal(false)}
-                className="flex-1 px-4 py-2 bg-gray-300 rounded"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
+      <Modal
+        open={showPasswordModal}
+        onOpenChange={setShowPasswordModal}
+        title="Change Password"
+        titleClassName="text-xl font-semibold"
+        maxWidthClassName="max-w-sm"
+      >
+        <FormField
+          label="New Password"
+          hideLabel
+          type="password"
+          autoComplete="new-password"
+          placeholder="New Password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          containerClassName="mb-4"
+          className="w-full px-4 py-2 border rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
+        />
+        <FormCheckbox
+          label="Force password reset on next login"
+          checked={forceReset}
+          onChange={(e) => setForceReset(e.target.checked)}
+          containerClassName="flex items-center mb-4"
+          className="mr-2"
+          labelClassName="text-base"
+        />
+        <div className="flex gap-2">
+          <button
+            onClick={handleChangePassword}
+            className="flex-1 px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+          >
+            Update
+          </button>
+          <button
+            onClick={() => setShowPasswordModal(false)}
+            className="flex-1 px-4 py-2 bg-gray-300 rounded hover:bg-gray-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+          >
+            Cancel
+          </button>
         </div>
-      )}
+      </Modal>
     </div>
   );
 }
