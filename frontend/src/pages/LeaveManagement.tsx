@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import api from '../utils/api';
 import LeaveApplicationForm from '../components/LeaveApplicationForm';
-import IconButton from '../components/IconButton';
+import Modal from '../components/Modal';
 
 export default function LeaveManagement() {
   const [balances, setBalances] = useState([]);
@@ -222,64 +222,61 @@ export default function LeaveManagement() {
           )}
         </div>
 
-        {selectedApp && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50" onClick={() => setSelectedApp(null)}>
-            <div className="bg-white rounded-lg p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-              <div className="flex justify-between items-start mb-4">
-                <h2 className="text-xl font-bold">Leave Application Details</h2>
-                <IconButton
-                  onClick={() => setSelectedApp(null)}
-                  className="text-gray-500 hover:text-gray-700 text-2xl"
-                  ariaLabel="Close leave application details"
-                >
-                  <span aria-hidden="true">&times;</span>
-                </IconButton>
+        <Modal
+          open={Boolean(selectedApp)}
+          onOpenChange={(open) => {
+            if (!open) setSelectedApp(null);
+          }}
+          title="Leave Application Details"
+          showCloseButton
+          closeButtonAriaLabel="Close leave application details"
+          maxWidthClassName="max-w-2xl"
+          contentClassName="max-h-[90vh] overflow-y-auto"
+        >
+          {selectedApp && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-4 text-sm">
+                <div><span className="font-medium">Leave Type:</span> {selectedApp.leave_type}</div>
+                <div><span className="font-medium">Status:</span> <span className={`px-2 py-1 rounded text-xs ${
+                  selectedApp.status === 'APPROVED' ? 'bg-green-100 text-green-800' :
+                  selectedApp.status === 'REJECTED' ? 'bg-red-100 text-red-800' :
+                  'bg-yellow-100 text-yellow-800'
+                }`}>{selectedApp.status}</span></div>
+                <div><span className="font-medium">Start Date:</span> {selectedApp.start_date}</div>
+                <div><span className="font-medium">End Date:</span> {selectedApp.end_date}</div>
+                <div><span className="font-medium">Total Days:</span> {selectedApp.total_days}</div>
+                <div><span className="font-medium">Category:</span> {selectedApp.leave_category}</div>
+                {selectedApp.contact_during_leave && (
+                  <div className="col-span-2"><span className="font-medium">Contact:</span> {selectedApp.contact_during_leave}</div>
+                )}
               </div>
               
-              <div className="space-y-4">
-                <div className="grid grid-cols-2 gap-4 text-sm">
-                  <div><span className="font-medium">Leave Type:</span> {selectedApp.leave_type}</div>
-                  <div><span className="font-medium">Status:</span> <span className={`px-2 py-1 rounded text-xs ${
-                    selectedApp.status === 'APPROVED' ? 'bg-green-100 text-green-800' :
-                    selectedApp.status === 'REJECTED' ? 'bg-red-100 text-red-800' :
-                    'bg-yellow-100 text-yellow-800'
-                  }`}>{selectedApp.status}</span></div>
-                  <div><span className="font-medium">Start Date:</span> {selectedApp.start_date}</div>
-                  <div><span className="font-medium">End Date:</span> {selectedApp.end_date}</div>
-                  <div><span className="font-medium">Total Days:</span> {selectedApp.total_days}</div>
-                  <div><span className="font-medium">Category:</span> {selectedApp.leave_category}</div>
-                  {selectedApp.contact_during_leave && (
-                    <div className="col-span-2"><span className="font-medium">Contact:</span> {selectedApp.contact_during_leave}</div>
-                  )}
-                </div>
-                
-                <div>
-                  <p className="font-medium mb-1">Reason:</p>
-                  <p className="text-sm text-gray-700 bg-gray-50 p-3 rounded">{selectedApp.reason}</p>
-                </div>
-                
-                {selectedApp.remarks && (
-                  <div>
-                    <p className="font-medium mb-1">Remarks:</p>
-                    <p className="text-sm text-gray-700 bg-gray-50 p-3 rounded">{selectedApp.remarks}</p>
-                  </div>
-                )}
-                
-                {selectedApp.review_reason && selectedApp.status !== 'PENDING' && (
-                  <div className={`p-4 rounded-lg ${
-                    selectedApp.status === 'APPROVED' ? 'bg-green-50 border border-green-200' : 'bg-red-50 border border-red-200'
-                  }`}>
-                    <p className="font-medium mb-2">
-                      {selectedApp.status === 'APPROVED' ? '✓ Approved' : '✗ Rejected'} by {selectedApp.reviewer_name || 'Admin'}
-                    </p>
-                    <p className="text-sm text-gray-700 mb-1"><span className="font-medium">Reason:</span></p>
-                    <p className="text-sm text-gray-700 bg-white p-3 rounded">{selectedApp.review_reason}</p>
-                  </div>
-                )}
+              <div>
+                <p className="font-medium mb-1">Reason:</p>
+                <p className="text-sm text-gray-700 bg-gray-50 p-3 rounded">{selectedApp.reason}</p>
               </div>
+              
+              {selectedApp.remarks && (
+                <div>
+                  <p className="font-medium mb-1">Remarks:</p>
+                  <p className="text-sm text-gray-700 bg-gray-50 p-3 rounded">{selectedApp.remarks}</p>
+                </div>
+              )}
+              
+              {selectedApp.review_reason && selectedApp.status !== 'PENDING' && (
+                <div className={`p-4 rounded-lg ${
+                  selectedApp.status === 'APPROVED' ? 'bg-green-50 border border-green-200' : 'bg-red-50 border border-red-200'
+                }`}>
+                  <p className="font-medium mb-2">
+                    {selectedApp.status === 'APPROVED' ? '✓ Approved' : '✗ Rejected'} by {selectedApp.reviewer_name || 'Admin'}
+                  </p>
+                  <p className="text-sm text-gray-700 mb-1"><span className="font-medium">Reason:</span></p>
+                  <p className="text-sm text-gray-700 bg-white p-3 rounded">{selectedApp.review_reason}</p>
+                </div>
+              )}
             </div>
-          </div>
-        )}
+          )}
+        </Modal>
       </div>
     </div>
   );
