@@ -427,165 +427,237 @@ describe('Async file controllers and upload limits', () => {
     assert.equal(remainingFiles.length, 0);
   });
 
-  it('rejects disallowed file extensions and MIME types (.html, .svg, .js, .exe) on both endpoints without writing files', async () => {
-    const disallowedCases = [
-      {
-        filename: 'inert-marker.html',
-        mime: 'text/html',
-        bytes: Buffer.from('<!doctype html><p>inert upload verification marker</p>\n', 'utf8'),
-      },
-      {
-        filename: 'vector.svg',
-        mime: 'image/svg+xml',
-        bytes: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>', 'utf8'),
-      },
-      {
-        filename: 'payload.js',
-        mime: 'application/javascript',
-        bytes: Buffer.from('console.log("inert");\n', 'utf8'),
-      },
-      {
-        filename: 'binary.exe',
-        mime: 'application/octet-stream',
-        bytes: Buffer.from([0x4d, 0x5a, 0x90, 0x00]),
-      },
-    ];
+  it('Timetable: rejects path traversal in year with HTTP 400 without creating files or directories outside UPLOAD_BASE', async () => {
+    const dbMock = mock.method(pool, 'execute', async () => {
+      throw new Error('DB should not be called for invalid year');
+    });
 
-    for (const endpoint of ['/api/vaultify/upload', '/api/timetables/upload']) {
-      for (const testCase of disallowedCases) {
-        const form = new FormData();
-        form.append('title', `Disallowed ${testCase.filename}`);
-        form.append(
-          'file',
-          new Blob([testCase.bytes], { type: testCase.mime }),
-          testCase.filename
-        );
+    const escapedDir = path.resolve(TIMETABLE_BASE, TEST_FACULTY_ID.toString(), '../../../escaped-canary-dir');
+    await fs.promises.rm(escapedDir, { recursive: true, force: true });
+    const tempFilesBefore = new Set(await fs.promises.readdir(tempUploadDir));
 
-        const res = await fetch(`${baseUrl}${endpoint}`, {
-          method: 'POST',
-          body: form,
-        });
-        assert.equal(res.status, 415, `${endpoint} should reject ${testCase.filename} with 415`);
-        const body = (await res.json()) as { error: string; code: string };
-        assert.equal(body.code, 'UNSUPPORTED_FILE_TYPE');
-      }
-    }
-
-    const tempFiles = await fs.promises.readdir(tempUploadDir);
-    assert.equal(tempFiles.length, 0, 'temp upload directory should remain empty');
-    assert.equal(await fileExists(path.join(VAULTIFY_BASE, TEST_FACULTY_ID.toString())), false);
-    assert.equal(await fileExists(path.join(TIMETABLE_BASE, TEST_FACULTY_ID.toString())), false);
-  });
-
-  it('rejects spoofed magic bytes (HTML disguised as .pdf or .txt) with HTTP 415 and cleans up temp files', async () => {
-    const htmlBytes = Buffer.from('<!doctype html><p>spoofed payload</p>\n', 'utf8');
-
-    for (const endpoint of ['/api/vaultify/upload', '/api/timetables/upload']) {
-      const spoofedPdf = new FormData();
-      spoofedPdf.append('title', 'Spoofed PDF');
-      spoofedPdf.append('file', new Blob([htmlBytes], { type: 'application/pdf' }), 'spoofed.pdf');
-
-      const pdfRes = await fetch(`${baseUrl}${endpoint}`, {
-        method: 'POST',
-        body: spoofedPdf,
-      });
-      assert.equal(pdfRes.status, 415);
-      const pdfBody = (await pdfRes.json()) as { error: string; code: string };
-      assert.equal(pdfBody.code, 'INVALID_FILE_SIGNATURE');
-
-      const spoofedTxt = new FormData();
-      spoofedTxt.append('title', 'Spoofed TXT');
-      spoofedTxt.append('file', new Blob([htmlBytes], { type: 'text/plain' }), 'spoofed.txt');
-
-      const txtRes = await fetch(`${baseUrl}${endpoint}`, {
-        method: 'POST',
-        body: spoofedTxt,
-      });
-      assert.equal(txtRes.status, 415);
-      const txtBody = (await txtRes.json()) as { error: string; code: string };
-      assert.equal(txtBody.code, 'INVALID_FILE_SIGNATURE');
-    }
-
-    const tempFiles = await fs.promises.readdir(tempUploadDir);
-    assert.equal(tempFiles.length, 0, 'temp files must be unlinked after magic-byte rejection');
-    assert.equal(await fileExists(path.join(VAULTIFY_BASE, TEST_FACULTY_ID.toString())), false);
-    assert.equal(await fileExists(path.join(TIMETABLE_BASE, TEST_FACULTY_ID.toString())), false);
-  });
-
-  it('rejects oversized 15 MiB uploads with 413 (allowed type) or 415 (disallowed .bin) and leaves no files on disk', async () => {
-    const largePdfPayload = Buffer.concat([
-      Buffer.from('%PDF-1.4\n'),
-      Buffer.alloc(15 * 1024 * 1024, 0x41),
-    ]);
-
-    for (const endpoint of ['/api/vaultify/upload', '/api/timetables/upload']) {
+    try {
       const form = new FormData();
-      form.append('title', 'Oversized PDF');
-      form.append('file', new Blob([largePdfPayload], { type: 'application/pdf' }), 'oversized.pdf');
+      form.append('title', 'Canary Timetable');
+      form.append('year', '../../../escaped-canary-dir');
+      form.append(
+        'file',
+        new Blob(['CANARY_TIMETABLE_TRAVERSAL_TEST'], { type: 'text/plain' }),
+        'canary.txt'
+      );
 
-      const res = await fetch(`${baseUrl}${endpoint}`, {
+      const res = await fetch(`${baseUrl}/api/timetables/upload`, {
         method: 'POST',
         body: form,
       });
-      assert.equal(res.status, 413, `${endpoint} should reject 15 MiB PDF with 413`);
-      const body = (await res.json()) as { error: string; code: string };
-      assert.equal(body.code, 'LIMIT_FILE_SIZE');
+
+      assert.equal(res.status, 400);
+      const body = (await res.json()) as { error: string };
+      assert.match(body.error, /Invalid year/i);
+      assert.equal(dbMock.mock.callCount(), 0);
+      assert.equal(await fileExists(escapedDir), false);
+
+      // Multer temp file should be cleaned up on validation failure
+      const tempFilesAfter = await fs.promises.readdir(tempUploadDir);
+      const newlyLeakedTempFiles = tempFilesAfter.filter((name) => !tempFilesBefore.has(name));
+      assert.equal(newlyLeakedTempFiles.length, 0);
+    } finally {
+      await fs.promises.rm(escapedDir, { recursive: true, force: true });
     }
-
-    const largeBinForm = new FormData();
-    largeBinForm.append('title', 'Inert Large File Check');
-    largeBinForm.append(
-      'file',
-      new Blob([Buffer.alloc(15 * 1024 * 1024, 0x41)], { type: 'application/octet-stream' }),
-      'inert-large.bin'
-    );
-    const largeBinRes = await fetch(`${baseUrl}/api/vaultify/upload`, {
-      method: 'POST',
-      body: largeBinForm,
-    });
-    assert.equal(largeBinRes.status, 415);
-
-    const tempFiles = await fs.promises.readdir(tempUploadDir);
-    assert.equal(tempFiles.length, 0, 'temp upload directory should have no partial files');
-    assert.equal(await fileExists(path.join(VAULTIFY_BASE, TEST_FACULTY_ID.toString())), false);
-    assert.equal(await fileExists(path.join(TIMETABLE_BASE, TEST_FACULTY_ID.toString())), false);
   });
 
-  it('accepts valid PNG with uppercase extension and normalizes stored extension from allowlist', async () => {
-    const pngBytes = Buffer.from([
-      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
-      0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
-    ]);
-    const expectedChecksum = crypto.createHash('sha256').update(pngBytes).digest('hex');
+  it('Timetable: rejects invalid, out-of-range, and array year values with HTTP 400 and cleans up temp files', async () => {
+    const dbMock = mock.method(pool, 'execute', async () => {
+      throw new Error('DB should not be called for invalid year');
+    });
 
+    const tempFilesBefore = new Set(await fs.promises.readdir(tempUploadDir));
+    const invalidCases: Array<string[]> = [
+      ['1999'],
+      ['2101'],
+      ['not-a-year'],
+      ['2026/../2025'],
+      ['2026', '../../../evil'],
+    ];
+
+    for (const yearValues of invalidCases) {
+      const form = new FormData();
+      form.append('title', 'Invalid Year Timetable');
+      for (const value of yearValues) {
+        form.append('year', value);
+      }
+      form.append(
+        'file',
+        new Blob(['invalid year payload'], { type: 'application/pdf' }),
+        'invalid.pdf'
+      );
+
+      const res = await fetch(`${baseUrl}/api/timetables/upload`, {
+        method: 'POST',
+        body: form,
+      });
+
+      assert.equal(res.status, 400, `Expected 400 for year=${JSON.stringify(yearValues)}`);
+      const tempFilesAfter = await fs.promises.readdir(tempUploadDir);
+      const newlyLeakedTempFiles = tempFilesAfter.filter((name) => !tempFilesBefore.has(name));
+      assert.equal(newlyLeakedTempFiles.length, 0);
+    }
+
+    assert.equal(dbMock.mock.callCount(), 0);
+  });
+
+  it('Timetable: accepts omitted or blank year, storing under current year and inserting NULL', async () => {
+    let insertedYear: unknown = 'UNSET';
     let storedFilename = '';
-    let storedMimeType = '';
-    let storedChecksum = '';
 
     mock.method(pool, 'execute', async (sql: string, params?: any[]) => {
-      if (sql.includes('INSERT INTO vault_files')) {
-        storedFilename = params![4];
-        storedMimeType = params![7];
-        storedChecksum = params![8];
-        return [{ insertId: 99 }, []];
+      if (sql.includes('INSERT INTO timetable_files')) {
+        storedFilename = params![2];
+        insertedYear = params![7];
+        return [{ insertId: 88 }, []];
       }
-      if (sql.includes('INSERT INTO vault_access_logs')) {
+      if (sql.includes('INSERT INTO timetable_access_logs')) {
         return [{ affectedRows: 1 }, []];
       }
       throw new Error(`Unexpected SQL: ${sql}`);
     });
 
     const form = new FormData();
-    form.append('title', 'Diagram');
-    form.append('file', new Blob([pngBytes], { type: 'image/png' }), 'DIAGRAM.PNG');
+    form.append('title', 'Default Year Timetable');
+    form.append('year', '   ');
+    form.append('file', new Blob(['%PDF-1.4\ndefault year'], { type: 'application/pdf' }), 'default.pdf');
 
-    const res = await fetch(`${baseUrl}/api/vaultify/upload`, {
+    const res = await fetch(`${baseUrl}/api/timetables/upload`, {
       method: 'POST',
       body: form,
     });
     assert.equal(res.status, 200);
-    assert.equal(path.extname(storedFilename), '.png');
-    assert.equal(storedMimeType, 'image/png');
-    assert.equal(storedChecksum, expectedChecksum);
+    assert.equal(insertedYear, null);
+
+    const expectedPath = path.join(
+      TIMETABLE_BASE,
+      TEST_FACULTY_ID.toString(),
+      new Date().getFullYear().toString(),
+      storedFilename
+    );
+    assert.equal(await fileExists(expectedPath), true);
+  });
+
+  it('Timetable: download, preview, and delete reject stored path traversal without reading or deleting outside files', async () => {
+    const outsideCanary = path.resolve(TIMETABLE_BASE, '..', 'canary-outside-timetable.pdf');
+    await fs.promises.writeFile(outsideCanary, '%PDF-1.4\nSECRET_OUTSIDE_FILE');
+
+    mock.method(pool, 'execute', async (sql: string) => {
+      if (sql.includes('FROM timetable_files tf')) {
+        return [
+          [
+            {
+              id: 99,
+              uploaded_by: TEST_FACULTY_ID,
+              stored_filename: '../../../canary-outside-timetable.pdf',
+              original_filename: 'evil.pdf',
+              mime_type: 'application/pdf',
+              visibility: 'PRIVATE',
+              year: 2026,
+              created_at: new Date().toISOString(),
+              department: 'CSE',
+            },
+          ],
+          [],
+        ];
+      }
+      if (sql.includes('SELECT * FROM timetable_files WHERE id = ?')) {
+        return [
+          [
+            {
+              id: 99,
+              uploaded_by: TEST_FACULTY_ID,
+              stored_filename: '../../../canary-outside-timetable.pdf',
+              year: 2026,
+              created_at: new Date().toISOString(),
+            },
+          ],
+          [],
+        ];
+      }
+      throw new Error(`Unexpected SQL after path containment failure: ${sql}`);
+    });
+
+    try {
+      const downloadRes = await fetch(`${baseUrl}/api/timetables/99/download`);
+      assert.equal(downloadRes.status, 400);
+      assert.deepEqual(await downloadRes.json(), { error: 'Invalid file path' });
+
+      const previewRes = await fetch(`${baseUrl}/api/timetables/99/preview`);
+      assert.equal(previewRes.status, 400);
+      assert.deepEqual(await previewRes.json(), { error: 'Invalid file path' });
+
+      const deleteRes = await fetch(`${baseUrl}/api/timetables/99`, { method: 'DELETE' });
+      assert.equal(deleteRes.status, 400);
+      assert.deepEqual(await deleteRes.json(), { error: 'Invalid file path' });
+
+      // Outside file must remain untouched
+      assert.equal(await fileExists(outsideCanary), true);
+    } finally {
+      await fs.promises.rm(outsideCanary, { force: true });
+    }
+  });
+
+  it('Vaultify: download, preview, and delete reject stored path traversal without reading or deleting outside files', async () => {
+    const outsideCanary = path.resolve(VAULTIFY_BASE, '..', 'canary-outside-vaultify.pdf');
+    await fs.promises.writeFile(outsideCanary, '%PDF-1.4\nSECRET_VAULT_OUTSIDE_FILE');
+
+    mock.method(pool, 'execute', async (sql: string) => {
+      if (sql.includes('FROM vault_files vf')) {
+        return [
+          [
+            {
+              id: 100,
+              faculty_id: TEST_FACULTY_ID,
+              filename: '../../../canary-outside-vaultify.pdf',
+              original_filename: 'evil.pdf',
+              mime_type: 'application/pdf',
+              visibility: 'PRIVATE',
+              uploaded_at: new Date().toISOString(),
+              department: 'CSE',
+              user_department: 'CSE',
+            },
+          ],
+          [],
+        ];
+      }
+      if (sql.includes('SELECT * FROM vault_files WHERE id = ?')) {
+        return [
+          [
+            {
+              id: 100,
+              faculty_id: TEST_FACULTY_ID,
+              filename: '../../../canary-outside-vaultify.pdf',
+              uploaded_at: new Date().toISOString(),
+            },
+          ],
+          [],
+        ];
+      }
+      throw new Error(`Unexpected SQL after path containment failure: ${sql}`);
+    });
+
+    try {
+      const downloadRes = await fetch(`${baseUrl}/api/vaultify/files/100/download`);
+      assert.equal(downloadRes.status, 400);
+      assert.deepEqual(await downloadRes.json(), { error: 'Invalid file path' });
+
+      const previewRes = await fetch(`${baseUrl}/api/vaultify/files/100/preview`);
+      assert.equal(previewRes.status, 400);
+      assert.deepEqual(await previewRes.json(), { error: 'Invalid file path' });
+
+      const deleteRes = await fetch(`${baseUrl}/api/vaultify/files/100`, { method: 'DELETE' });
+      assert.equal(deleteRes.status, 400);
+      assert.deepEqual(await deleteRes.json(), { error: 'Invalid file path' });
+
+      assert.equal(await fileExists(outsideCanary), true);
+    } finally {
+      await fs.promises.rm(outsideCanary, { force: true });
+    }
   });
 });

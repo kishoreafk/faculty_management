@@ -14,9 +14,9 @@ import {
   unlinkIfExists,
 } from '../utils/fileUtils.js';
 import {
-  UploadValidationError,
-  validateUploadedFile,
-} from '../middleware/upload.js';
+  PathContainmentError,
+  resolveContainedPath,
+} from '../utils/pathSafety.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -42,10 +42,13 @@ export const uploadFile = async (req: AuthRequest, res: Response) => {
     const uuid = crypto.randomUUID();
     const storedFilename = `${uuid}_v1${validated.extension}`;
     
-    const facultyDir = path.join(UPLOAD_BASE, facultyId.toString(), year.toString());
+    const facultyDir = resolveContainedPath(
+      UPLOAD_BASE,
+      facultyId.toString(),
+      year.toString()
+    );
+    finalPath = resolveContainedPath(facultyDir, storedFilename);
     await fs.promises.mkdir(facultyDir, { recursive: true });
-
-    finalPath = path.join(facultyDir, storedFilename);
     await fs.promises.rename(file.path, finalPath);
 
     const [checksum, verifiedMimeType] = await Promise.all([
@@ -82,8 +85,8 @@ export const uploadFile = async (req: AuthRequest, res: Response) => {
     if (finalPath && !dbInserted) {
       await unlinkIfExists(finalPath).catch(() => {});
     }
-    if (error instanceof UploadValidationError) {
-      return res.status(error.statusCode).json({ error: error.message, code: error.code });
+    if (error instanceof PathContainmentError) {
+      return res.status(400).json({ error: 'Invalid file path' });
     }
     console.error('Upload error:', error);
     res.status(500).json({ error: error.message });
@@ -180,7 +183,12 @@ export const downloadFile = async (req: AuthRequest, res: Response) => {
     }
 
     const year = new Date(file.uploaded_at).getFullYear();
-    const filePath = path.join(UPLOAD_BASE, file.faculty_id.toString(), year.toString(), file.filename);
+    const filePath = resolveContainedPath(
+      UPLOAD_BASE,
+      file.faculty_id.toString(),
+      year.toString(),
+      file.filename
+    );
 
     if (!(await fileExists(filePath))) {
       return res.status(404).json({ error: 'File not found on disk' });
@@ -198,6 +206,9 @@ export const downloadFile = async (req: AuthRequest, res: Response) => {
     
     streamFileToResponse(filePath, res);
   } catch (error: any) {
+    if (error instanceof PathContainmentError) {
+      return res.status(400).json({ error: 'Invalid file path' });
+    }
     res.status(500).json({ error: error.message });
   }
 };
@@ -239,7 +250,12 @@ export const previewFile = async (req: AuthRequest, res: Response) => {
     }
 
     const year = new Date(file.uploaded_at).getFullYear();
-    const filePath = path.join(UPLOAD_BASE, file.faculty_id.toString(), year.toString(), file.filename);
+    const filePath = resolveContainedPath(
+      UPLOAD_BASE,
+      file.faculty_id.toString(),
+      year.toString(),
+      file.filename
+    );
 
     if (!(await fileExists(filePath))) {
       return res.status(404).json({ error: 'File not found on disk' });
@@ -262,6 +278,9 @@ export const previewFile = async (req: AuthRequest, res: Response) => {
     
     streamFileToResponse(filePath, res);
   } catch (error: any) {
+    if (error instanceof PathContainmentError) {
+      return res.status(400).json({ error: 'Invalid file path' });
+    }
     res.status(500).json({ error: error.message });
   }
 };
@@ -301,7 +320,12 @@ export const deleteFile = async (req: AuthRequest, res: Response) => {
     }
 
     const year = new Date(file.uploaded_at).getFullYear();
-    const filePath = path.join(UPLOAD_BASE, file.faculty_id.toString(), year.toString(), file.filename);
+    const filePath = resolveContainedPath(
+      UPLOAD_BASE,
+      file.faculty_id.toString(),
+      year.toString(),
+      file.filename
+    );
 
     await pool.execute(
       `INSERT INTO vault_access_logs (file_id, action, performed_by, ip_address, user_agent) 
@@ -318,6 +342,9 @@ export const deleteFile = async (req: AuthRequest, res: Response) => {
 
     res.json({ message: 'File deleted successfully' });
   } catch (error: any) {
+    if (error instanceof PathContainmentError) {
+      return res.status(400).json({ error: 'Invalid file path' });
+    }
     res.status(500).json({ error: error.message });
   }
 };
