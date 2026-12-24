@@ -123,7 +123,7 @@ export default function Dashboard() {
                   <card.icon className={`w-6 h-6 ${card.color}`} />
                 </div>
               </div>
-              <h3 className="text-sm font-medium text-secondary-600 mb-2">{card.title}</h3>
+              <h2 className="text-sm font-medium text-secondary-600 mb-2">{card.title}</h2>
               {card.value !== undefined ? (
                 <div className="text-3xl font-bold text-secondary-900">{card.value}</div>
               ) : (

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import api from '../utils/api';
 import { formatDateTime } from '../utils/dateFormat';
+import { FormField, FormSelect, FormTextarea } from '../components/form';
 
 interface VaultFile {
   id: number;
@@ -135,59 +136,54 @@ export default function Vaultify() {
           <div className="bg-white p-6 rounded-lg shadow mb-6">
             <h2 className="text-xl font-semibold mb-4">Upload New Document</h2>
             <form onSubmit={handleUpload} className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium mb-1">Title *</label>
-                <input
-                  type="text"
-                  required
-                  value={formData.title}
-                  onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                  className="form-input"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">Description</label>
-                <textarea
-                  value={formData.description}
-                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  className="form-input"
-                  rows={3}
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">Category</label>
-                <select
-                  value={formData.category_id}
-                  onChange={(e) => setFormData({ ...formData, category_id: e.target.value })}
-                  className="form-input"
-                >
-                  <option value="">Select Category</option>
-                  {categories.map(cat => (
-                    <option key={cat.id} value={cat.id}>{cat.name}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">Visibility</label>
-                <select
-                  value={formData.visibility}
-                  onChange={(e) => setFormData({ ...formData, visibility: e.target.value })}
-                  className="form-input"
-                >
-                  <option value="PRIVATE">Private</option>
-                  <option value="DEPARTMENT">Department</option>
-                  <option value="PUBLIC">Public</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">File *</label>
-                <input
-                  type="file"
-                  required
-                  onChange={(e) => setFormData({ ...formData, file: e.target.files?.[0] || null })}
-                  className="form-input"
-                />
-              </div>
+              <FormField
+                label="Title *"
+                type="text"
+                required
+                value={formData.title}
+                onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                labelClassName="block text-sm font-medium mb-1"
+                className="form-input"
+              />
+              <FormTextarea
+                label="Description"
+                value={formData.description}
+                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                labelClassName="block text-sm font-medium mb-1"
+                className="form-input"
+                rows={3}
+              />
+              <FormSelect
+                label="Category"
+                value={formData.category_id}
+                onChange={(e) => setFormData({ ...formData, category_id: e.target.value })}
+                labelClassName="block text-sm font-medium mb-1"
+                className="form-input"
+              >
+                <option value="">Select Category</option>
+                {categories.map(cat => (
+                  <option key={cat.id} value={cat.id}>{cat.name}</option>
+                ))}
+              </FormSelect>
+              <FormSelect
+                label="Visibility"
+                value={formData.visibility}
+                onChange={(e) => setFormData({ ...formData, visibility: e.target.value })}
+                labelClassName="block text-sm font-medium mb-1"
+                className="form-input"
+              >
+                <option value="PRIVATE">Private</option>
+                <option value="DEPARTMENT">Department</option>
+                <option value="PUBLIC">Public</option>
+              </FormSelect>
+              <FormField
+                label="File *"
+                type="file"
+                required
+                onChange={(e) => setFormData({ ...formData, file: e.target.files?.[0] || null })}
+                labelClassName="block text-sm font-medium mb-1"
+                className="form-input"
+              />
               <button
                 type="submit"
                 disabled={uploading}

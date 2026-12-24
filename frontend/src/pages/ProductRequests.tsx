@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { Package, Plus } from 'lucide-react';
 import api from '../utils/api';
 import { formatDate, formatDateTime } from '../utils/dateFormat';
+import { FormField, FormTextarea } from '../components/form';
 import IconButton from '../components/IconButton';
 
 export default function ProductRequests() {
@@ -86,18 +87,31 @@ export default function ProductRequests() {
           >
             <h2 className="text-lg sm:text-xl font-semibold mb-4">Create Product Request</h2>
             <form onSubmit={handleSubmit(onSubmit)} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium mb-1">Item Name</label>
-                <input {...register('item_name')} className="form-input sm:px-4" required />
-              </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">Quantity</label>
-                <input {...register('quantity')} type="number" min="1" className="form-input sm:px-4" required />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-sm font-medium mb-1">Reason/Purpose</label>
-                <textarea {...register('reason')} className="form-input sm:px-4" rows={3} required />
-              </div>
+              <FormField
+                {...register('item_name')}
+                label="Item Name"
+                labelClassName="block text-sm font-medium mb-1"
+                className="form-input sm:px-4"
+                required
+              />
+              <FormField
+                {...register('quantity')}
+                label="Quantity"
+                type="number"
+                min="1"
+                labelClassName="block text-sm font-medium mb-1"
+                className="form-input sm:px-4"
+                required
+              />
+              <FormTextarea
+                {...register('reason')}
+                label="Reason/Purpose"
+                containerClassName="sm:col-span-2"
+                labelClassName="block text-sm font-medium mb-1"
+                className="form-input sm:px-4"
+                rows={3}
+                required
+              />
               <div className="sm:col-span-2 flex flex-col sm:flex-row gap-2">
                 <button type="submit" className="btn btn-primary px-6">
                   Submit

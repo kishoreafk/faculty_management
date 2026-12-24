@@ -8,18 +8,41 @@ export default function AdminProductLog() {
   const [processedRequests, setProcessedRequests] = useState<any[]>([]);
   const [selectedRequest, setSelectedRequest] = useState<any>(null);
   const [filter, setFilter] = useState<'ALL' | 'APPROVED' | 'REJECTED'>('ALL');
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [counts, setCounts] = useState({ approved: 0, rejected: 0 });
+  const pageSize = 25;
 
   useEffect(() => {
     loadProcessedRequests();
-  }, []);
+  }, [filter, page]);
 
   const loadProcessedRequests = async () => {
     try {
-      const res = await api.get('/admin/product-requests');
-      setProcessedRequests(res.data.filter((r: any) => r.status !== 'PENDING'));
+      const statusParam = filter === 'ALL' ? 'APPROVED,REJECTED' : filter;
+      const offset = (page - 1) * pageSize;
+      const res = await api.get('/admin/product-requests', {
+        params: { status: statusParam, limit: pageSize, offset }
+      });
+      const items = Array.isArray(res.data) ? res.data : [];
+      const totalHeader = res.headers['x-total-count'];
+      const approvedHeader = res.headers['x-approved-count'];
+      const rejectedHeader = res.headers['x-rejected-count'];
+
+      setProcessedRequests(items);
+      setTotal(totalHeader !== undefined ? Number(totalHeader) : items.length);
+      setCounts({
+        approved: approvedHeader !== undefined ? Number(approvedHeader) : 0,
+        rejected: rejectedHeader !== undefined ? Number(rejectedHeader) : 0
+      });
     } catch (err) {
       console.error('Failed to load processed requests', err);
     }
+  };
+
+  const handleFilterChange = (nextFilter: 'ALL' | 'APPROVED' | 'REJECTED') => {
+    setFilter(nextFilter);
+    setPage(1);
   };
 
   const viewDetails = async (requestId: number) => {
@@ -31,9 +54,7 @@ export default function AdminProductLog() {
     }
   };
 
-  const filteredRequests = filter === 'ALL' 
-    ? processedRequests 
-    : processedRequests.filter(r => r.status === filter);
+  const allProcessedCount = counts.approved + counts.rejected;
 
   return (
     <div className="min-h-screen bg-gray-50 p-6">
@@ -44,25 +65,25 @@ export default function AdminProductLog() {
           ariaLabel="Filter product requests by status"
           mode="toggle"
           value={filter}
-          onChange={setFilter}
+          onChange={handleFilterChange}
           className="flex gap-2 mb-6"
           options={[
             {
               value: 'ALL',
               label: 'All',
-              count: processedRequests.length,
+              count: allProcessedCount,
               activeClassName: 'btn-primary',
             },
             {
               value: 'APPROVED',
               label: 'Approved',
-              count: processedRequests.filter(r => r.status === 'APPROVED').length,
+              count: counts.approved,
               activeClassName: 'btn-success',
             },
             {
               value: 'REJECTED',
               label: 'Rejected',
-              count: processedRequests.filter(r => r.status === 'REJECTED').length,
+              count: counts.rejected,
               activeClassName: 'btn-danger',
             },
           ]}
@@ -70,10 +91,10 @@ export default function AdminProductLog() {
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="bg-white rounded-lg shadow p-6">
-            <h2 className="text-xl font-semibold mb-4">Processed Requests ({filteredRequests.length})</h2>
+            <h2 className="text-xl font-semibold mb-4">Processed Requests ({total})</h2>
             
-            <div className="space-y-3 max-h-[calc(100vh-250px)] overflow-y-auto p-1">
-              {filteredRequests.map((req) => (
+            <div className="space-y-3 max-h-[calc(100vh-300px)] overflow-y-auto p-1">
+              {processedRequests.map((req) => (
                 <SelectableCard
                   key={req.id}
                   selected={selectedRequest?.id === req.id}
@@ -101,11 +122,36 @@ export default function AdminProductLog() {
                 </SelectableCard>
               ))}
               
-              {filteredRequests.length === 0 && (
+              {processedRequests.length === 0 && (
                 <div className="text-center py-8 text-gray-500">
                   No processed requests
                 </div>
               )}
+            </div>
+
+            <div className="mt-4 pt-4 border-t flex justify-between items-center text-sm">
+              <span className="text-gray-600">
+                Showing {processedRequests.length} of {total}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  disabled={page === 1}
+                  className="px-3 py-1 border rounded disabled:opacity-50 hover:bg-gray-50"
+                >
+                  Previous
+                </button>
+                <span>
+                  Page {page} of {Math.max(1, Math.ceil(total / pageSize))}
+                </span>
+                <button
+                  onClick={() => setPage((p) => p + 1)}
+                  disabled={page * pageSize >= total}
+                  className="px-3 py-1 border rounded disabled:opacity-50 hover:bg-gray-50"
+                >
+                  Next
+                </button>
+              </div>
             </div>
           </div>
 

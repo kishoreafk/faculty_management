@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import api from '../utils/api';
 import { formatDateTime } from '../utils/dateFormat';
+import { FormField, FormSelect, FormTextarea } from '../components/form';
 
 interface TimetableFile {
   id: number;
@@ -172,67 +173,61 @@ export default function TimetableFiles() {
           <div className="bg-white p-6 rounded-lg shadow mb-6">
             <h2 className="text-xl font-semibold mb-4">Upload New Timetable</h2>
             <form onSubmit={handleUpload} className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium mb-1">Title *</label>
-                <input
-                  type="text"
-                  required
-                  value={formData.title}
-                  onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                  className="form-input"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">Description</label>
-                <textarea
-                  value={formData.description}
-                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  className="form-input"
-                  rows={3}
-                />
-              </div>
+              <FormField
+                label="Title *"
+                type="text"
+                required
+                value={formData.title}
+                onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                labelClassName="block text-sm font-medium mb-1"
+                className="form-input"
+              />
+              <FormTextarea
+                label="Description"
+                value={formData.description}
+                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                labelClassName="block text-sm font-medium mb-1"
+                className="form-input"
+                rows={3}
+              />
               <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium mb-1">Year</label>
-                  <input
-                    type="number"
-                    value={formData.year}
-                    onChange={(e) => setFormData({ ...formData, year: e.target.value })}
-                    className="form-input"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium mb-1">Semester</label>
-                  <input
-                    type="text"
-                    value={formData.semester}
-                    onChange={(e) => setFormData({ ...formData, semester: e.target.value })}
-                    className="form-input"
-                    placeholder="e.g., Fall, Spring, 1, 2"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">Visibility</label>
-                <select
-                  value={formData.visibility}
-                  onChange={(e) => setFormData({ ...formData, visibility: e.target.value })}
-                  className="form-input"
-                >
-                  <option value="PRIVATE">Private</option>
-                  <option value="DEPARTMENT">Department</option>
-                  <option value="PUBLIC">Public</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">File *</label>
-                <input
-                  type="file"
-                  required
-                  onChange={(e) => setFormData({ ...formData, file: e.target.files?.[0] || null })}
+                <FormField
+                  label="Year"
+                  type="number"
+                  value={formData.year}
+                  onChange={(e) => setFormData({ ...formData, year: e.target.value })}
+                  labelClassName="block text-sm font-medium mb-1"
                   className="form-input"
                 />
+                <FormField
+                  label="Semester"
+                  type="text"
+                  value={formData.semester}
+                  onChange={(e) => setFormData({ ...formData, semester: e.target.value })}
+                  labelClassName="block text-sm font-medium mb-1"
+                  className="form-input"
+                  placeholder="e.g., Fall, Spring, 1, 2"
+                />
               </div>
+              <FormSelect
+                label="Visibility"
+                value={formData.visibility}
+                onChange={(e) => setFormData({ ...formData, visibility: e.target.value })}
+                labelClassName="block text-sm font-medium mb-1"
+                className="form-input"
+              >
+                <option value="PRIVATE">Private</option>
+                <option value="DEPARTMENT">Department</option>
+                <option value="PUBLIC">Public</option>
+              </FormSelect>
+              <FormField
+                label="File *"
+                type="file"
+                required
+                onChange={(e) => setFormData({ ...formData, file: e.target.files?.[0] || null })}
+                labelClassName="block text-sm font-medium mb-1"
+                className="form-input"
+              />
               <button
                 type="submit"
                 disabled={uploading}
