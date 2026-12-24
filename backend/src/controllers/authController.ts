@@ -2,7 +2,8 @@ import { Request, Response } from 'express';
 import bcrypt from 'bcrypt';
 import jwt, { SignOptions } from 'jsonwebtoken';
 import { pool } from '../config/database.js';
-import { AuthRequest } from '../middleware/auth.js';
+import { AuthRequest, invalidateAuthStatusCache } from '../middleware/auth.js';
+import { validatePasswordStrength } from '../utils/passwordPolicy.js';
 
 export const register = async (req: Request, res: Response) => {
   try {
@@ -30,6 +31,10 @@ export const register = async (req: Request, res: Response) => {
 export const login = async (req: Request, res: Response) => {
   try {
     const { email, password } = req.body;
+
+    if (!email || !password) {
+      return res.status(400).json({ error: 'Email and password are required' });
+    }
     
     const [rows]: any = await pool.execute(
       `SELECT f.*, r.name as role_name FROM faculty f 
@@ -51,6 +56,27 @@ export const login = async (req: Request, res: Response) => {
     const validPassword = await bcrypt.compare(password, user.password_hash);
     if (!validPassword) {
       return res.status(401).json({ error: 'Invalid credentials' });
+    }
+
+    if (Boolean(user.force_password_reset)) {
+      const passwordResetToken = jwt.sign(
+        {
+          id: user.id,
+          email: user.email,
+          role: user.role_name,
+          purpose: 'password_reset',
+          forcePasswordReset: true
+        },
+        (process.env.JWT_SECRET || 'default-secret') as string,
+        { expiresIn: '15m' } as SignOptions
+      );
+
+      return res.status(403).json({
+        error: 'Password reset required before accessing the system',
+        code: 'PASSWORD_RESET_REQUIRED',
+        forcePasswordReset: true,
+        passwordResetToken
+      });
     }
     
     const accessToken = jwt.sign(
@@ -83,6 +109,64 @@ export const login = async (req: Request, res: Response) => {
         department: user.department
       }
     });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
+export const changePassword = async (req: AuthRequest, res: Response) => {
+  try {
+    if (!req.user?.id) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+
+    const { currentPassword, newPassword } = req.body;
+
+    if (typeof currentPassword !== 'string' || typeof newPassword !== 'string' || !currentPassword || !newPassword) {
+      return res.status(400).json({ error: 'Current password and new password are required' });
+    }
+
+    if (currentPassword === newPassword) {
+      return res.status(400).json({ error: 'New password must be different from current password' });
+    }
+
+    const strength = validatePasswordStrength(newPassword);
+    if (!strength.valid) {
+      return res.status(400).json({
+        error: 'New password does not meet minimum strength requirements',
+        details: strength.errors
+      });
+    }
+
+    const [rows]: any = await pool.execute(
+      `SELECT id, password_hash FROM faculty WHERE id = ? AND active = TRUE AND deleted = FALSE AND approved = TRUE`,
+      [req.user.id]
+    );
+
+    if (rows.length === 0) {
+      return res.status(401).json({ error: 'Account deactivated or removed' });
+    }
+
+    const validCurrentPassword = await bcrypt.compare(currentPassword, rows[0].password_hash);
+    if (!validCurrentPassword) {
+      return res.status(401).json({ error: 'Current password is incorrect' });
+    }
+
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
+
+    await pool.execute(
+      `UPDATE faculty SET password_hash = ?, force_password_reset = FALSE WHERE id = ?`,
+      [hashedPassword, req.user.id]
+    );
+
+    await pool.execute(
+      `UPDATE auth_tokens SET revoked = TRUE, revoked_at = NOW() WHERE faculty_id = ?`,
+      [req.user.id]
+    );
+
+    invalidateAuthStatusCache(req.user.id);
+
+    res.json({ message: 'Password updated successfully. Please log in with your new password.' });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }

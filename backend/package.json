@@ -6,6 +6,7 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
+    "bootstrap:admin": "tsx src/scripts/bootstrapAdmin.ts",
     "test": "tsx --test tests/*.test.ts"
   },
   "dependencies": {
