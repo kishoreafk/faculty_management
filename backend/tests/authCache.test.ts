@@ -30,6 +30,8 @@ interface FacultyRow {
   approved: number | boolean;
   email?: string;
   name?: string;
+  role?: string;
+  role_id?: number;
 }
 
 const TEST_JWT_SECRET = 'test-auth-status-cache-secret';
@@ -77,14 +79,14 @@ describe('Auth middleware status TTL cache & invalidation', () => {
 
   const stubPool = () => {
     (pool as any).execute = async (sql: string, params?: any[]) => {
-      if (sql.includes('SELECT id, active, deleted, approved FROM faculty WHERE id = ?')) {
+      if (sql.includes('FROM faculty f') && sql.includes('JOIN roles r ON f.role_id = r.id')) {
         authSelectCount++;
         if (failAuthSelectWithError) {
           throw failAuthSelectWithError;
         }
         const id = Number(params?.[0]);
         const row = facultyDb.get(id);
-        return [row ? [row] : [], []];
+        return [row ? [{ ...row, role: row.role || 'FACULTY' }] : [], []];
       }
       return [[], []];
     };
@@ -110,8 +112,36 @@ describe('Auth middleware status TTL cache & invalidation', () => {
         released = true;
       },
       execute: async (sql: string, params?: any[]) => {
-        if (sql.includes('SELECT id FROM roles WHERE name = ?')) {
-          return [[{ id: 4 }], []];
+        if (sql.includes('SELECT id, name FROM roles WHERE name = ?') || sql.includes('SELECT id FROM roles WHERE name = ?')) {
+          const roleName = String(params?.[0] || 'FACULTY').toUpperCase();
+          const roleIdMap: Record<string, number> = { SUPER_ADMIN: 1, ADMIN: 2, HOD: 3, FACULTY: 4 };
+          return [roleIdMap[roleName] ? [{ id: roleIdMap[roleName], name: roleName }] : [], []];
+        }
+        if (sql.includes('SELECT r.name as role_name') && sql.includes('WHERE f.id = ? AND f.active = TRUE')) {
+          const row = facultyDb.get(Number(params?.[0]));
+          if (!row || !row.active || row.deleted || !row.approved) {
+            return [[], []];
+          }
+          return [[{ role_name: row.role || 'ADMIN' }], []];
+        }
+        if (sql.includes('r.name as role_name') && sql.includes('FROM faculty f')) {
+          const row = facultyDb.get(Number(params?.[0]));
+          if (!row) {
+            return [[], []];
+          }
+          return [[{
+            id: row.id,
+            role_id: row.role_id ?? 4,
+            faculty_type_id: 1,
+            approved: row.approved,
+            active: row.active,
+            deleted: row.deleted,
+            email: row.email || 'user@example.com',
+            name: row.name || 'User',
+            department: 'CSE',
+            designation: 'Assistant Professor',
+            role_name: row.role || 'FACULTY'
+          }], []];
         }
         if (sql.includes('SELECT email FROM faculty WHERE id = ? FOR UPDATE')) {
           const row = facultyDb.get(Number(params?.[0]));
@@ -374,7 +404,8 @@ describe('Auth middleware status TTL cache & invalidation', () => {
     ) => {
       clearAuthStatusCache();
       authSelectCount = 0;
-      facultyDb.set(userId, { ...initialRow });
+      facultyDb.set(adminUser.id, { id: adminUser.id, active: 1, deleted: 0, approved: 1, role: adminUser.role, role_id: 2 });
+      facultyDb.set(userId, { ...initialRow, role: initialRow.role || 'FACULTY', role_id: initialRow.role_id ?? 4 });
       const token = createToken({ id: userId, email: `user${userId}@nit.edu`, role: 'FACULTY' });
 
       // Warm cache
@@ -424,7 +455,7 @@ describe('Auth middleware status TTL cache & invalidation', () => {
     await testSingleInvalidation(
       'rejectFaculty',
       402,
-      { id: 402, active: 1, deleted: 0, approved: 1 },
+      { id: 402, active: 1, deleted: 0, approved: 0 },
       rejectFaculty,
       { reason: 'Invalid registration' },
       false
@@ -502,6 +533,7 @@ describe('Auth middleware status TTL cache & invalidation', () => {
     ) => {
       clearAuthStatusCache();
       authSelectCount = 0;
+      facultyDb.set(adminUser.id, { id: adminUser.id, active: 1, deleted: 0, approved: 1, role: adminUser.role, role_id: 2 });
 
       for (const id of ids) {
         facultyDb.set(id, initialRowFactory(id));
@@ -564,7 +596,8 @@ describe('Auth middleware status TTL cache & invalidation', () => {
   });
 
   test('does not evict cache entry if admin transaction fails to commit', async () => {
-    facultyDb.set(601, { id: 601, active: 1, deleted: 0, approved: 1 });
+    facultyDb.set(1, { id: 1, active: 1, deleted: 0, approved: 1, role: 'ADMIN', role_id: 2 });
+    facultyDb.set(601, { id: 601, active: 1, deleted: 0, approved: 1, role: 'FACULTY', role_id: 4 });
     const token = createToken({ id: 601, email: 'safe@nit.edu', role: 'FACULTY' });
     await authenticate(createAuthRequest(token), createMockResponse(), () => {});
     assert.equal(getAuthStatusCacheSize(), 1);

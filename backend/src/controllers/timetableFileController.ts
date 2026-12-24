@@ -12,6 +12,17 @@ import {
   streamFileToResponse,
   unlinkIfExists,
 } from '../utils/fileUtils.js';
+import {
+  UploadValidationError,
+  validateUploadedFile,
+} from '../middleware/upload.js';
+import {
+  applyDownloadHeaders,
+  applyPreviewHeaders,
+  resolveDownloadMimeType,
+  resolvePreviewMimeType,
+  resolveUploadedMimeType,
+} from '../utils/fileSecurity.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -44,7 +55,6 @@ const canAccessTimetableFile = (
 export const uploadTimetable = async (req: AuthRequest, res: Response) => {
   const file = req.file;
   let finalPath: string | null = null;
-  let movedToFinal = false;
   let dbInserted = false;
 
   try {
@@ -62,24 +72,25 @@ export const uploadTimetable = async (req: AuthRequest, res: Response) => {
       });
     }
 
+    const validated = await validateUploadedFile(file);
+
     const uuid = crypto.randomUUID();
-    const ext = path.extname(file.originalname);
-    const storedFilename = `${uuid}_v1${ext}`;
+    const storedFilename = `${uuid}_v1${validated.extension}`;
     
     const facultyDir = path.join(UPLOAD_BASE, facultyId.toString(), year || new Date().getFullYear().toString());
     await fs.promises.mkdir(facultyDir, { recursive: true });
 
     finalPath = path.join(facultyDir, storedFilename);
     await fs.promises.rename(file.path, finalPath);
-    movedToFinal = true;
 
+    const verifiedMimeType = await resolveUploadedMimeType(finalPath, file.mimetype);
     const fileSizeKb = Math.round(file.size / 1024);
 
     const [result] = await pool.execute<ResultSetHeader>(
       `INSERT INTO timetable_files (uploaded_by, original_filename, stored_filename, file_size_kb, 
        mime_type, title, description, year, semester, visibility) 
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [facultyId, file.originalname, storedFilename, fileSizeKb, file.mimetype, 
+      [facultyId, file.originalname, storedFilename, fileSizeKb, validated.mimeType, 
        title, description || null, year || null, semester || null, visibility]
     );
     dbInserted = true;
@@ -97,10 +108,14 @@ export const uploadTimetable = async (req: AuthRequest, res: Response) => {
       message: 'Timetable uploaded successfully' 
     });
   } catch (error: any) {
-    if (file?.path && !movedToFinal) {
+    if (file?.path) {
       await unlinkIfExists(file.path).catch(() => {});
-    } else if (finalPath && movedToFinal && !dbInserted) {
+    }
+    if (finalPath && !dbInserted) {
       await unlinkIfExists(finalPath).catch(() => {});
+    }
+    if (error instanceof UploadValidationError) {
+      return res.status(error.statusCode).json({ error: error.message, code: error.code });
     }
     console.error('Upload error:', error);
     res.status(500).json({ error: error.message });
@@ -183,14 +198,15 @@ export const downloadTimetable = async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: 'File not found on disk' });
     }
 
+    const downloadMimeType = await resolveDownloadMimeType(filePath, file.mime_type);
+
     await pool.execute(
       `INSERT INTO timetable_access_logs (file_id, action, performed_by, ip_address, user_agent) 
        VALUES (?, 'DOWNLOAD', ?, ?, ?)`,
       [id, userId, req.ip, req.get('user-agent')]
     );
 
-    res.setHeader('Content-Type', file.mime_type);
-    res.setHeader('Content-Disposition', `attachment; filename="${file.original_filename}"`);
+    applyDownloadHeaders(res, downloadMimeType, file.original_filename);
     
     streamFileToResponse(filePath, res);
   } catch (error: any) {
@@ -230,8 +246,9 @@ export const previewTimetable = async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: 'File not found on disk' });
     }
 
-    if (!file.mime_type.includes('pdf') && !file.mime_type.includes('image')) {
-      return res.status(400).json({ error: 'Preview not available for this file type' });
+    const verifiedMimeType = await resolvePreviewMimeType(filePath, file.mime_type);
+    if (!verifiedMimeType) {
+      return res.status(415).json({ error: 'Preview not available for this file type' });
     }
 
     await pool.execute(
@@ -240,8 +257,7 @@ export const previewTimetable = async (req: AuthRequest, res: Response) => {
       [id, userId, req.ip, req.get('user-agent')]
     );
 
-    res.setHeader('Content-Type', file.mime_type);
-    res.setHeader('Content-Disposition', `inline; filename="${file.original_filename}"`);
+    applyPreviewHeaders(res, verifiedMimeType, file.original_filename);
     
     streamFileToResponse(filePath, res);
   } catch (error: any) {

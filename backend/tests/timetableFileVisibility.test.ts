@@ -13,7 +13,7 @@ import {
   downloadTimetable,
   previewTimetable,
 } from '../src/controllers/timetableFileController.js';
-import { createUploadMiddleware } from '../src/routes/index.js';
+import { createUploadMiddleware } from '../src/middleware/upload.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

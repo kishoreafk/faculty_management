@@ -70,7 +70,7 @@ describe('Async file controllers and upload limits', () => {
     const app = express();
     app.use(express.json());
 
-    const standardUpload = createUploadMiddleware(5 * 1024 * 1024, tempUploadDir);
+    const standardUpload = createUploadMiddleware(DEFAULT_MAX_UPLOAD_FILE_SIZE, tempUploadDir);
     const smallLimitUpload = createUploadMiddleware(SMALL_LIMIT, tempUploadDir);
 
     app.post('/api/vaultify/upload', fakeAuth, standardUpload.single('file'), uploadFile);
@@ -87,7 +87,10 @@ describe('Async file controllers and upload limits', () => {
       '/api/limited/upload',
       fakeAuth,
       smallLimitUpload.single('file'),
-      (_req, res) => {
+      async (req, res) => {
+        if (req.file?.path) {
+          await fs.promises.unlink(req.file.path).catch(() => {});
+        }
         res.json({ ok: true });
       }
     );
@@ -117,13 +120,14 @@ describe('Async file controllers and upload limits', () => {
     await pool.end();
   });
 
-  it('getMaxUploadFileSize parses env values and falls back to 25 MB default', () => {
+  it('getMaxUploadFileSize parses env values and falls back to 10 MiB default', () => {
+    assert.equal(DEFAULT_MAX_UPLOAD_FILE_SIZE, 10 * 1024 * 1024);
     assert.equal(getMaxUploadFileSize(undefined), DEFAULT_MAX_UPLOAD_FILE_SIZE);
     assert.equal(getMaxUploadFileSize(''), DEFAULT_MAX_UPLOAD_FILE_SIZE);
     assert.equal(getMaxUploadFileSize('not-a-number'), DEFAULT_MAX_UPLOAD_FILE_SIZE);
     assert.equal(getMaxUploadFileSize('-100'), DEFAULT_MAX_UPLOAD_FILE_SIZE);
     assert.equal(getMaxUploadFileSize('0'), DEFAULT_MAX_UPLOAD_FILE_SIZE);
-    assert.equal(getMaxUploadFileSize('10485760'), 10485760);
+    assert.equal(getMaxUploadFileSize('20971520'), 20971520);
   });
 
   it('returns HTTP 413 JSON for oversized uploads and 200 for uploads within limit', async () => {
@@ -410,7 +414,7 @@ describe('Async file controllers and upload limits', () => {
     const form = new FormData();
     form.append('title', 'Will Fail');
     form.append('year', '2026');
-    form.append('file', new Blob(['cleanup test'], { type: 'application/pdf' }), 'fail.pdf');
+    form.append('file', new Blob(['%PDF-1.4\ncleanup test'], { type: 'application/pdf' }), 'fail.pdf');
 
     const res = await fetch(`${baseUrl}/api/timetables/upload`, {
       method: 'POST',
@@ -421,5 +425,167 @@ describe('Async file controllers and upload limits', () => {
     const yearDir = path.join(TIMETABLE_BASE, TEST_FACULTY_ID.toString(), '2026');
     const remainingFiles = await fs.promises.readdir(yearDir).catch(() => []);
     assert.equal(remainingFiles.length, 0);
+  });
+
+  it('rejects disallowed file extensions and MIME types (.html, .svg, .js, .exe) on both endpoints without writing files', async () => {
+    const disallowedCases = [
+      {
+        filename: 'inert-marker.html',
+        mime: 'text/html',
+        bytes: Buffer.from('<!doctype html><p>inert upload verification marker</p>\n', 'utf8'),
+      },
+      {
+        filename: 'vector.svg',
+        mime: 'image/svg+xml',
+        bytes: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>', 'utf8'),
+      },
+      {
+        filename: 'payload.js',
+        mime: 'application/javascript',
+        bytes: Buffer.from('console.log("inert");\n', 'utf8'),
+      },
+      {
+        filename: 'binary.exe',
+        mime: 'application/octet-stream',
+        bytes: Buffer.from([0x4d, 0x5a, 0x90, 0x00]),
+      },
+    ];
+
+    for (const endpoint of ['/api/vaultify/upload', '/api/timetables/upload']) {
+      for (const testCase of disallowedCases) {
+        const form = new FormData();
+        form.append('title', `Disallowed ${testCase.filename}`);
+        form.append(
+          'file',
+          new Blob([testCase.bytes], { type: testCase.mime }),
+          testCase.filename
+        );
+
+        const res = await fetch(`${baseUrl}${endpoint}`, {
+          method: 'POST',
+          body: form,
+        });
+        assert.equal(res.status, 415, `${endpoint} should reject ${testCase.filename} with 415`);
+        const body = (await res.json()) as { error: string; code: string };
+        assert.equal(body.code, 'UNSUPPORTED_FILE_TYPE');
+      }
+    }
+
+    const tempFiles = await fs.promises.readdir(tempUploadDir);
+    assert.equal(tempFiles.length, 0, 'temp upload directory should remain empty');
+    assert.equal(await fileExists(path.join(VAULTIFY_BASE, TEST_FACULTY_ID.toString())), false);
+    assert.equal(await fileExists(path.join(TIMETABLE_BASE, TEST_FACULTY_ID.toString())), false);
+  });
+
+  it('rejects spoofed magic bytes (HTML disguised as .pdf or .txt) with HTTP 415 and cleans up temp files', async () => {
+    const htmlBytes = Buffer.from('<!doctype html><p>spoofed payload</p>\n', 'utf8');
+
+    for (const endpoint of ['/api/vaultify/upload', '/api/timetables/upload']) {
+      const spoofedPdf = new FormData();
+      spoofedPdf.append('title', 'Spoofed PDF');
+      spoofedPdf.append('file', new Blob([htmlBytes], { type: 'application/pdf' }), 'spoofed.pdf');
+
+      const pdfRes = await fetch(`${baseUrl}${endpoint}`, {
+        method: 'POST',
+        body: spoofedPdf,
+      });
+      assert.equal(pdfRes.status, 415);
+      const pdfBody = (await pdfRes.json()) as { error: string; code: string };
+      assert.equal(pdfBody.code, 'INVALID_FILE_SIGNATURE');
+
+      const spoofedTxt = new FormData();
+      spoofedTxt.append('title', 'Spoofed TXT');
+      spoofedTxt.append('file', new Blob([htmlBytes], { type: 'text/plain' }), 'spoofed.txt');
+
+      const txtRes = await fetch(`${baseUrl}${endpoint}`, {
+        method: 'POST',
+        body: spoofedTxt,
+      });
+      assert.equal(txtRes.status, 415);
+      const txtBody = (await txtRes.json()) as { error: string; code: string };
+      assert.equal(txtBody.code, 'INVALID_FILE_SIGNATURE');
+    }
+
+    const tempFiles = await fs.promises.readdir(tempUploadDir);
+    assert.equal(tempFiles.length, 0, 'temp files must be unlinked after magic-byte rejection');
+    assert.equal(await fileExists(path.join(VAULTIFY_BASE, TEST_FACULTY_ID.toString())), false);
+    assert.equal(await fileExists(path.join(TIMETABLE_BASE, TEST_FACULTY_ID.toString())), false);
+  });
+
+  it('rejects oversized 15 MiB uploads with 413 (allowed type) or 415 (disallowed .bin) and leaves no files on disk', async () => {
+    const largePdfPayload = Buffer.concat([
+      Buffer.from('%PDF-1.4\n'),
+      Buffer.alloc(15 * 1024 * 1024, 0x41),
+    ]);
+
+    for (const endpoint of ['/api/vaultify/upload', '/api/timetables/upload']) {
+      const form = new FormData();
+      form.append('title', 'Oversized PDF');
+      form.append('file', new Blob([largePdfPayload], { type: 'application/pdf' }), 'oversized.pdf');
+
+      const res = await fetch(`${baseUrl}${endpoint}`, {
+        method: 'POST',
+        body: form,
+      });
+      assert.equal(res.status, 413, `${endpoint} should reject 15 MiB PDF with 413`);
+      const body = (await res.json()) as { error: string; code: string };
+      assert.equal(body.code, 'LIMIT_FILE_SIZE');
+    }
+
+    const largeBinForm = new FormData();
+    largeBinForm.append('title', 'Inert Large File Check');
+    largeBinForm.append(
+      'file',
+      new Blob([Buffer.alloc(15 * 1024 * 1024, 0x41)], { type: 'application/octet-stream' }),
+      'inert-large.bin'
+    );
+    const largeBinRes = await fetch(`${baseUrl}/api/vaultify/upload`, {
+      method: 'POST',
+      body: largeBinForm,
+    });
+    assert.equal(largeBinRes.status, 415);
+
+    const tempFiles = await fs.promises.readdir(tempUploadDir);
+    assert.equal(tempFiles.length, 0, 'temp upload directory should have no partial files');
+    assert.equal(await fileExists(path.join(VAULTIFY_BASE, TEST_FACULTY_ID.toString())), false);
+    assert.equal(await fileExists(path.join(TIMETABLE_BASE, TEST_FACULTY_ID.toString())), false);
+  });
+
+  it('accepts valid PNG with uppercase extension and normalizes stored extension from allowlist', async () => {
+    const pngBytes = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+      0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+    ]);
+    const expectedChecksum = crypto.createHash('sha256').update(pngBytes).digest('hex');
+
+    let storedFilename = '';
+    let storedMimeType = '';
+    let storedChecksum = '';
+
+    mock.method(pool, 'execute', async (sql: string, params?: any[]) => {
+      if (sql.includes('INSERT INTO vault_files')) {
+        storedFilename = params![4];
+        storedMimeType = params![7];
+        storedChecksum = params![8];
+        return [{ insertId: 99 }, []];
+      }
+      if (sql.includes('INSERT INTO vault_access_logs')) {
+        return [{ affectedRows: 1 }, []];
+      }
+      throw new Error(`Unexpected SQL: ${sql}`);
+    });
+
+    const form = new FormData();
+    form.append('title', 'Diagram');
+    form.append('file', new Blob([pngBytes], { type: 'image/png' }), 'DIAGRAM.PNG');
+
+    const res = await fetch(`${baseUrl}/api/vaultify/upload`, {
+      method: 'POST',
+      body: form,
+    });
+    assert.equal(res.status, 200);
+    assert.equal(path.extname(storedFilename), '.png');
+    assert.equal(storedMimeType, 'image/png');
+    assert.equal(storedChecksum, expectedChecksum);
   });
 });
