@@ -21,7 +21,14 @@ const VALID_PAYLOAD = {
 };
 
 const signToken = (payload: { id: number; email: string; role: string }) =>
-  jwt.sign(payload, TEST_JWT_SECRET, { expiresIn: '5m' });
+  jwt.sign({ ...payload, tokenVersion: 1 }, TEST_JWT_SECRET, { expiresIn: '5m' });
+
+const TEST_USERS: Record<number, { email: string; role_name: string }> = {
+  2: { email: 'faculty2@example.test', role_name: 'FACULTY' },
+  3: { email: 'hod@example.test', role_name: 'HOD' },
+  10: { email: 'admin@example.test', role_name: 'ADMIN' },
+  11: { email: 'super_admin@example.test', role_name: 'SUPER_ADMIN' },
+};
 
 const startApp = async (app: express.Express) => {
   const server = http.createServer(app);
@@ -77,9 +84,15 @@ describe('POST /api/timetable authorization, validation, and audit logging', () 
     released = false;
 
     (pool as any).execute = async (sql: string, params?: any[]) => {
-      if (sql.includes('SELECT id, active, deleted, approved FROM faculty WHERE id = ?')) {
+      if (sql.includes('FROM faculty f') && sql.includes('JOIN roles r ON f.role_id = r.id') && sql.includes('WHERE f.id = ?')) {
         const id = Number(params?.[0]);
-        return [[{ id, active: 1, deleted: 0, approved: 1 }], []];
+        const user = TEST_USERS[id];
+        return [
+          user
+            ? [{ id, email: user.email, active: 1, deleted: 0, approved: 1, token_version: 1, role_name: user.role_name }]
+            : [],
+          [],
+        ];
       }
       return [[], []];
     };

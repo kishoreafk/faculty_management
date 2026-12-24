@@ -29,7 +29,127 @@ const LEAVE_ADJUSTMENT_COLUMNS = `
 const ALLOWED_LEAVE_STATUSES = ['PENDING', 'APPROVED', 'REJECTED'] as const;
 type AllowedLeaveStatus = (typeof ALLOWED_LEAVE_STATUSES)[number];
 const ALLOWED_LEAVE_STATUS_SET = new Set<string>(ALLOWED_LEAVE_STATUSES);
+const ALLOWED_LEAVE_CATEGORIES = ['FULL_DAY', 'HALF_DAY', 'HOURLY'] as const;
+type AllowedLeaveCategory = (typeof ALLOWED_LEAVE_CATEGORIES)[number];
+const ALLOWED_LEAVE_CATEGORY_SET = new Set<string>(ALLOWED_LEAVE_CATEGORIES);
 const ADJUSTMENT_BATCH_SIZE = 500;
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const HOURS_PER_WORKDAY = 8;
+const ISO_DATE_REGEX = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+export const parseStrictIsoDateUtc = (value: unknown): number | null => {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const match = ISO_DATE_REGEX.exec(value);
+  if (!match) {
+    return null;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const utcMs = Date.UTC(year, month - 1, day);
+  const date = new Date(utcMs);
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return utcMs;
+};
+
+const parseStrictNumber = (value: unknown): number | null => {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : null;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (trimmed === '') {
+      return null;
+    }
+    const parsed = Number(trimmed);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+};
+
+export const validateAndComputeLeaveDays = (input: {
+  start_date?: unknown;
+  end_date?: unknown;
+  leave_category?: unknown;
+  total_days?: unknown;
+  hours?: unknown;
+}): { totalDays?: number; leaveCategory?: AllowedLeaveCategory; error?: string } => {
+  const startUtcMs = parseStrictIsoDateUtc(input.start_date);
+  const endUtcMs = parseStrictIsoDateUtc(input.end_date);
+
+  if (startUtcMs === null || endUtcMs === null) {
+    return { error: 'Invalid start_date or end_date. Expected valid YYYY-MM-DD dates' };
+  }
+
+  if (endUtcMs < startUtcMs) {
+    return { error: 'end_date cannot be earlier than start_date' };
+  }
+
+  let normalizedCategory: AllowedLeaveCategory = 'FULL_DAY';
+  if (
+    input.leave_category !== undefined &&
+    input.leave_category !== null &&
+    input.leave_category !== ''
+  ) {
+    if (typeof input.leave_category !== 'string') {
+      return { error: 'Invalid leave_category. Allowed values: FULL_DAY, HALF_DAY, HOURLY' };
+    }
+    const candidate = input.leave_category.trim().toUpperCase();
+    if (!ALLOWED_LEAVE_CATEGORY_SET.has(candidate)) {
+      return { error: 'Invalid leave_category. Allowed values: FULL_DAY, HALF_DAY, HOURLY' };
+    }
+    normalizedCategory = candidate as AllowedLeaveCategory;
+  }
+
+  const inclusiveDays = Math.round((endUtcMs - startUtcMs) / MS_PER_DAY) + 1;
+  let computedTotalDays: number;
+
+  if (normalizedCategory === 'FULL_DAY') {
+    computedTotalDays = inclusiveDays;
+  } else if (normalizedCategory === 'HALF_DAY') {
+    if (inclusiveDays !== 1) {
+      return { error: 'HALF_DAY leave must start and end on the same date' };
+    }
+    computedTotalDays = 0.5;
+  } else {
+    if (inclusiveDays !== 1) {
+      return { error: 'HOURLY leave must start and end on the same date' };
+    }
+    const parsedHours = parseStrictNumber(input.hours);
+    if (parsedHours === null || parsedHours <= 0 || parsedHours > HOURS_PER_WORKDAY) {
+      return {
+        error: `HOURLY leave requires a valid positive hours value up to ${HOURS_PER_WORKDAY} hours`
+      };
+    }
+    computedTotalDays = Number((parsedHours / HOURS_PER_WORKDAY).toFixed(4));
+  }
+
+  if (!Number.isFinite(computedTotalDays) || computedTotalDays <= 0) {
+    return { error: 'Computed total_days must be greater than zero' };
+  }
+
+  if (input.total_days !== undefined && input.total_days !== null && input.total_days !== '') {
+    const clientTotalDays = parseStrictNumber(input.total_days);
+    if (clientTotalDays === null || clientTotalDays <= 0) {
+      return { error: 'total_days must be a positive number' };
+    }
+    if (Math.abs(clientTotalDays - computedTotalDays) > 1e-4) {
+      return {
+        error: `total_days (${clientTotalDays}) does not match the computed leave duration (${computedTotalDays})`
+      };
+    }
+  }
+
+  return { totalDays: computedTotalDays, leaveCategory: normalizedCategory };
+};
 
 const parseLeaveStatusFilter = (
   statusQuery: unknown
@@ -130,21 +250,36 @@ export const getLeaveBalance = async (req: AuthRequest, res: Response) => {
 };
 
 export const applyLeave = async (req: AuthRequest, res: Response) => {
+  const {
+    leave_type_id, start_date, end_date, total_days, reason,
+    leave_category = 'FULL_DAY', is_during_exam = false,
+    contact_during_leave, remarks, attachments, adjustments = [], hours
+  } = req.body ?? {};
+
+  const validation = validateAndComputeLeaveDays({
+    start_date,
+    end_date,
+    leave_category,
+    total_days,
+    hours
+  });
+
+  if (validation.error || validation.totalDays === undefined || !validation.leaveCategory) {
+    return res.status(400).json({ error: validation.error || 'Invalid leave application dates' });
+  }
+
+  const computedTotalDays = validation.totalDays;
+  const normalizedCategory = validation.leaveCategory;
+
   const connection = await pool.getConnection();
   
   try {
-    const { 
-      leave_type_id, start_date, end_date, total_days, reason,
-      leave_category = 'FULL_DAY', is_during_exam = false,
-      contact_during_leave, remarks, attachments, adjustments = []
-    } = req.body;
-    
     await connection.beginTransaction();
     
     const [result]: any = await connection.execute(
       `CALL sp_apply_leave(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, @leave_id, @result)`,
-      [req.user!.id, leave_type_id, start_date, end_date, total_days, reason, 
-       leave_category, is_during_exam, contact_during_leave, remarks, 
+      [req.user!.id, leave_type_id, start_date, end_date, computedTotalDays, reason, 
+       normalizedCategory, is_during_exam, contact_during_leave, remarks, 
        attachments ? JSON.stringify(attachments) : null]
     );
     
@@ -155,6 +290,7 @@ export const applyLeave = async (req: AuthRequest, res: Response) => {
     
     const errorMessages: Record<string, string> = {
       'SUCCESS': 'Leave application submitted successfully',
+      'INVALID_DAYS': 'Invalid leave dates or total days must be greater than zero',
       'INSUFFICIENT_BALANCE': 'Insufficient leave balance',
       'PROBATION_PERIOD': 'You are in probation period and not eligible for this leave type',
       'MIN_SERVICE_NOT_MET': 'Minimum service period not met for this leave type',

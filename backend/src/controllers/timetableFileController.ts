@@ -12,16 +12,49 @@ import {
   streamFileToResponse,
   unlinkIfExists,
 } from '../utils/fileUtils.js';
+import {
+  UploadValidationError,
+  validateUploadedFile,
+} from '../middleware/upload.js';
+import {
+  applyDownloadHeaders,
+  applyPreviewHeaders,
+  resolveDownloadMimeType,
+  resolvePreviewMimeType,
+  resolveUploadedMimeType,
+} from '../utils/fileSecurity.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const UPLOAD_BASE = path.join(__dirname, '../../uploads/timetables');
 
+export const ALLOWED_TIMETABLE_VISIBILITIES = new Set(['PRIVATE', 'DEPARTMENT', 'PUBLIC']);
+
+const canAccessTimetableFile = (
+  file: RowDataPacket,
+  userId: number,
+  userRole: string
+): boolean => {
+  const isOwner = file.uploaded_by === userId;
+  const isAdmin = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN';
+  const isPublic = file.visibility === 'PUBLIC';
+  const isDepartment =
+    file.visibility === 'DEPARTMENT' &&
+    typeof file.department === 'string' &&
+    file.department.trim().length > 0 &&
+    file.department === file.user_department;
+  const isAssigned =
+    file.assigned_timetable_file_id !== null &&
+    file.assigned_timetable_file_id !== undefined &&
+    file.assigned_timetable_file_id === file.id;
+
+  return isOwner || isAdmin || isPublic || isDepartment || isAssigned;
+};
+
 export const uploadTimetable = async (req: AuthRequest, res: Response) => {
   const file = req.file;
   let finalPath: string | null = null;
-  let movedToFinal = false;
   let dbInserted = false;
 
   try {
@@ -32,17 +65,29 @@ export const uploadTimetable = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ error: 'No file uploaded' });
     }
 
+    if (typeof visibility !== 'string' || !ALLOWED_TIMETABLE_VISIBILITIES.has(visibility)) {
+      await unlinkIfExists(file.path).catch(() => {});
+      return res.status(400).json({
+        error: 'Invalid visibility. Must be one of: PRIVATE, DEPARTMENT, PUBLIC',
+      });
+    }
+
+    const validated = await validateUploadedFile(file);
+
     const uuid = crypto.randomUUID();
     const ext = path.extname(file.originalname);
     const storedFilename = `${uuid}_v1${ext}`;
-    
-    const facultyDir = path.join(UPLOAD_BASE, facultyId.toString(), year || new Date().getFullYear().toString());
+
+    const facultyDir = resolveContainedPath(
+      UPLOAD_BASE,
+      facultyId.toString(),
+      parsedYear.storageYear
+    );
+    finalPath = resolveContainedPath(facultyDir, storedFilename);
     await fs.promises.mkdir(facultyDir, { recursive: true });
-
-    finalPath = path.join(facultyDir, storedFilename);
     await fs.promises.rename(file.path, finalPath);
-    movedToFinal = true;
 
+    const verifiedMimeType = await resolveUploadedMimeType(finalPath, file.mimetype);
     const fileSizeKb = Math.round(file.size / 1024);
 
     const [result] = await pool.execute<ResultSetHeader>(
@@ -50,7 +95,7 @@ export const uploadTimetable = async (req: AuthRequest, res: Response) => {
        mime_type, title, description, year, semester, visibility) 
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [facultyId, file.originalname, storedFilename, fileSizeKb, file.mimetype, 
-       title, description || null, year || null, semester || null, visibility]
+       title, description || null, parsedYear.year, semester || null, visibility]
     );
     dbInserted = true;
 
@@ -67,10 +112,14 @@ export const uploadTimetable = async (req: AuthRequest, res: Response) => {
       message: 'Timetable uploaded successfully' 
     });
   } catch (error: any) {
-    if (file?.path && !movedToFinal) {
+    if (file?.path) {
       await unlinkIfExists(file.path).catch(() => {});
-    } else if (finalPath && movedToFinal && !dbInserted) {
+    }
+    if (finalPath && !dbInserted) {
       await unlinkIfExists(finalPath).catch(() => {});
+    }
+    if (error instanceof PathContainmentError) {
+      return res.status(400).json({ error: 'Invalid file path' });
     }
     console.error('Upload error:', error);
     res.status(500).json({ error: error.message });
@@ -128,11 +177,12 @@ export const downloadTimetable = async (req: AuthRequest, res: Response) => {
     const userRole = req.user!.role;
 
     const [files] = await pool.execute<RowDataPacket[]>(
-      `SELECT tf.*, f.department 
+      `SELECT tf.*, f.department, uf.department AS user_department, uf.assigned_timetable_file_id
        FROM timetable_files tf 
        JOIN faculty f ON tf.uploaded_by = f.id 
+       JOIN faculty uf ON uf.id = ?
        WHERE tf.id = ?`,
-      [id]
+      [userId, id]
     );
 
     if (files.length === 0) {
@@ -141,20 +191,23 @@ export const downloadTimetable = async (req: AuthRequest, res: Response) => {
 
     const file = files[0];
 
-    const isOwner = file.uploaded_by === userId;
-    const isAdmin = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN';
-    const isPublic = file.visibility !== 'PRIVATE';
-
-    if (!isOwner && !isAdmin && !isPublic) {
+    if (!canAccessTimetableFile(file, userId, userRole)) {
       return res.status(403).json({ error: 'Access denied' });
     }
 
     const year = file.year || new Date(file.created_at).getFullYear();
-    const filePath = path.join(UPLOAD_BASE, file.uploaded_by.toString(), year.toString(), file.stored_filename);
+    const filePath = resolveContainedPath(
+      UPLOAD_BASE,
+      file.uploaded_by.toString(),
+      year.toString(),
+      file.stored_filename
+    );
 
     if (!(await fileExists(filePath))) {
       return res.status(404).json({ error: 'File not found on disk' });
     }
+
+    const downloadMimeType = await resolveDownloadMimeType(filePath, file.mime_type);
 
     await pool.execute(
       `INSERT INTO timetable_access_logs (file_id, action, performed_by, ip_address, user_agent) 
@@ -162,11 +215,13 @@ export const downloadTimetable = async (req: AuthRequest, res: Response) => {
       [id, userId, req.ip, req.get('user-agent')]
     );
 
-    res.setHeader('Content-Type', file.mime_type);
-    res.setHeader('Content-Disposition', `attachment; filename="${file.original_filename}"`);
+    applyDownloadHeaders(res, downloadMimeType, file.original_filename);
     
     streamFileToResponse(filePath, res);
   } catch (error: any) {
+    if (error instanceof PathContainmentError) {
+      return res.status(400).json({ error: 'Invalid file path' });
+    }
     res.status(500).json({ error: error.message });
   }
 };
@@ -178,11 +233,12 @@ export const previewTimetable = async (req: AuthRequest, res: Response) => {
     const userRole = req.user!.role;
 
     const [files] = await pool.execute<RowDataPacket[]>(
-      `SELECT tf.*, f.department 
+      `SELECT tf.*, f.department, uf.department AS user_department, uf.assigned_timetable_file_id
        FROM timetable_files tf 
        JOIN faculty f ON tf.uploaded_by = f.id 
+       JOIN faculty uf ON uf.id = ?
        WHERE tf.id = ?`,
-      [id]
+      [userId, id]
     );
 
     if (files.length === 0) {
@@ -191,23 +247,25 @@ export const previewTimetable = async (req: AuthRequest, res: Response) => {
 
     const file = files[0];
 
-    const isOwner = file.uploaded_by === userId;
-    const isAdmin = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN';
-    const isPublic = file.visibility !== 'PRIVATE';
-
-    if (!isOwner && !isAdmin && !isPublic) {
+    if (!canAccessTimetableFile(file, userId, userRole)) {
       return res.status(403).json({ error: 'Access denied' });
     }
 
     const year = file.year || new Date(file.created_at).getFullYear();
-    const filePath = path.join(UPLOAD_BASE, file.uploaded_by.toString(), year.toString(), file.stored_filename);
+    const filePath = resolveContainedPath(
+      UPLOAD_BASE,
+      file.uploaded_by.toString(),
+      year.toString(),
+      file.stored_filename
+    );
 
     if (!(await fileExists(filePath))) {
       return res.status(404).json({ error: 'File not found on disk' });
     }
 
-    if (!file.mime_type.includes('pdf') && !file.mime_type.includes('image')) {
-      return res.status(400).json({ error: 'Preview not available for this file type' });
+    const verifiedMimeType = await resolvePreviewMimeType(filePath, file.mime_type);
+    if (!verifiedMimeType) {
+      return res.status(415).json({ error: 'Preview not available for this file type' });
     }
 
     await pool.execute(
@@ -216,11 +274,13 @@ export const previewTimetable = async (req: AuthRequest, res: Response) => {
       [id, userId, req.ip, req.get('user-agent')]
     );
 
-    res.setHeader('Content-Type', file.mime_type);
-    res.setHeader('Content-Disposition', `inline; filename="${file.original_filename}"`);
+    applyPreviewHeaders(res, verifiedMimeType, file.original_filename);
     
     streamFileToResponse(filePath, res);
   } catch (error: any) {
+    if (error instanceof PathContainmentError) {
+      return res.status(400).json({ error: 'Invalid file path' });
+    }
     res.status(500).json({ error: error.message });
   }
 };
@@ -398,7 +458,12 @@ export const deleteTimetableFile = async (req: AuthRequest, res: Response) => {
     }
 
     const year = file.year || new Date(file.created_at).getFullYear();
-    const filePath = path.join(UPLOAD_BASE, file.uploaded_by.toString(), year.toString(), file.stored_filename);
+    const filePath = resolveContainedPath(
+      UPLOAD_BASE,
+      file.uploaded_by.toString(),
+      year.toString(),
+      file.stored_filename
+    );
 
     await pool.execute(
       `INSERT INTO timetable_access_logs (file_id, action, performed_by, ip_address, user_agent) 
@@ -420,6 +485,9 @@ export const deleteTimetableFile = async (req: AuthRequest, res: Response) => {
 
     res.json({ message: 'Timetable file deleted successfully' });
   } catch (error: any) {
+    if (error instanceof PathContainmentError) {
+      return res.status(400).json({ error: 'Invalid file path' });
+    }
     res.status(500).json({ error: error.message });
   }
 };
