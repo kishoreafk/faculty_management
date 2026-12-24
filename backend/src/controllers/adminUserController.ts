@@ -1,6 +1,6 @@
 import { Response } from 'express';
 import { pool } from '../config/database.js';
-import { AuthRequest } from '../middleware/auth.js';
+import { AuthRequest, invalidateAuthStatusCache } from '../middleware/auth.js';
 import bcrypt from 'bcrypt';
 
 export const getAllUsers = async (req: AuthRequest, res: Response) => {
@@ -252,6 +252,7 @@ export const updateCredentials = async (req: AuthRequest, res: Response) => {
     );
     
     await connection.commit();
+    invalidateAuthStatusCache(id);
     res.json({ message: 'Credentials updated and user logged out' });
   } catch (error: any) {
     await connection.rollback();
@@ -289,6 +290,7 @@ export const deleteUser = async (req: AuthRequest, res: Response) => {
     );
     
     await connection.commit();
+    invalidateAuthStatusCache(id);
     console.log('✅ User deleted successfully:', id);
     res.json({ message: 'User deleted successfully' });
   } catch (error: any) {
@@ -317,6 +319,7 @@ export const restoreUser = async (req: AuthRequest, res: Response) => {
     );
     
     await connection.commit();
+    invalidateAuthStatusCache(id);
     res.json({ message: 'User restored successfully' });
   } catch (error: any) {
     await connection.rollback();
@@ -379,6 +382,7 @@ export const forceLogout = async (req: AuthRequest, res: Response) => {
     );
     
     await connection.commit();
+    invalidateAuthStatusCache(id);
     res.json({ message: 'User sessions revoked successfully' });
   } catch (error: any) {
     await connection.rollback();
@@ -419,6 +423,7 @@ export const bulkDelete = async (req: AuthRequest, res: Response) => {
     }
     
     await connection.commit();
+    invalidateAuthStatusCache(ids);
     res.json({ message: 'Bulk delete completed', succeeded, failed });
   } catch (error: any) {
     await connection.rollback();
@@ -577,6 +582,7 @@ export const approveUser = async (req: AuthRequest, res: Response) => {
     );
     
     await connection.commit();
+    invalidateAuthStatusCache(id);
     res.json({ message: 'User approved successfully' });
   } catch (error: any) {
     await connection.rollback();
@@ -610,6 +616,7 @@ export const rejectUser = async (req: AuthRequest, res: Response) => {
     await connection.execute('CALL sp_permanent_delete_user(?, ?, ?)', [id, req.user!.id, reason || 'Registration rejected']);
     
     await connection.commit();
+    invalidateAuthStatusCache(id);
     res.json({ message: 'User registration rejected and removed' });
   } catch (error: any) {
     await connection.rollback();
@@ -638,6 +645,7 @@ export const permanentDelete = async (req: AuthRequest, res: Response) => {
     await connection.execute('CALL sp_permanent_delete_user(?, ?, ?)', [id, req.user!.id, reason]);
     
     await connection.commit();
+    invalidateAuthStatusCache(id);
     res.json({ message: 'User permanently deleted from database', user: users[0] });
   } catch (error: any) {
     await connection.rollback();
@@ -679,6 +687,7 @@ export const bulkPermanentDelete = async (req: AuthRequest, res: Response) => {
     }
     
     await connection.commit();
+    invalidateAuthStatusCache(ids);
     res.json({ message: 'Bulk permanent delete completed', succeeded, failed, deletedUsers });
   } catch (error: any) {
     await connection.rollback();
@@ -723,6 +732,7 @@ export const bulkApprove = async (req: AuthRequest, res: Response) => {
     }
     
     await connection.commit();
+    invalidateAuthStatusCache(ids);
     res.json({ message: 'Bulk approval completed', succeeded, failed });
   } catch (error: any) {
     await connection.rollback();

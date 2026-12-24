@@ -1,6 +1,6 @@
 import { Response } from 'express';
 import { pool } from '../config/database.js';
-import { AuthRequest } from '../middleware/auth.js';
+import { AuthRequest, invalidateAuthStatusCache } from '../middleware/auth.js';
 
 export const getPendingFaculty = async (req: AuthRequest, res: Response) => {
   try {
@@ -43,6 +43,7 @@ export const approveFaculty = async (req: AuthRequest, res: Response) => {
     );
     
     await connection.commit();
+    invalidateAuthStatusCache(id);
     res.json({ message: 'Faculty approved and leave balances initialized' });
   } catch (error: any) {
     await connection.rollback();
@@ -70,6 +71,7 @@ export const rejectFaculty = async (req: AuthRequest, res: Response) => {
     );
     
     await connection.commit();
+    invalidateAuthStatusCache(id);
     res.json({ message: 'Faculty registration rejected' });
   } catch (error: any) {
     await connection.rollback();
