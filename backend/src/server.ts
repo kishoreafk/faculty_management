@@ -1,6 +1,8 @@
 import express from 'express';
 import cors from 'cors';
+import compression from 'compression';
 import dotenv from 'dotenv';
+import { pathToFileURL } from 'url';
 import { testConnection, pool } from './config/database.js';
 import routes from './routes/index.js';
 import { initializeCronJobs } from './utils/cronJobs.js';
@@ -9,10 +11,13 @@ import { verifyTables } from './utils/verifyTables.js';
 
 dotenv.config();
 
-const app = express();
+export const app = express();
 const PORT = process.env.PORT || 5000;
 
-app.use(cors());
+app.use(cors({
+  exposedHeaders: ['X-Total-Count', 'X-Pending-Count', 'X-Approved-Count', 'X-Rejected-Count']
+}));
+app.use(compression());
 app.use(express.json());
 app.use('/uploads', express.static('uploads'));
 
@@ -60,4 +65,6 @@ const startServer = async () => {
   }
 };
 
-startServer();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  startServer();
+}

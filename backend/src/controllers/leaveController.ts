@@ -1,12 +1,35 @@
 import { Response } from 'express';
 import { pool } from '../config/database.js';
 import { AuthRequest } from '../middleware/auth.js';
-import { RowDataPacket } from 'mysql2';
+import { parseLimitOffsetPagination, parseStatusFilter } from '../utils/pagination.js';
+
+const LEAVE_BALANCE_COLUMNS = `
+  lb.id, lb.faculty_id, lb.leave_type_id, lb.year, lb.balance, lb.reserved, lb.last_updated
+`;
+
+const LEAVE_LIST_COLUMNS = `
+  la.id, la.faculty_id, la.leave_type_id, la.start_date, la.end_date, la.total_days,
+  la.leave_category, la.reason, la.is_during_exam, la.contact_during_leave, la.remarks,
+  la.status, la.reviewer_id, la.review_reason, la.reviewed_at, la.created_at
+`;
+
+const LEAVE_DETAIL_COLUMNS = `
+  la.id, la.faculty_id, la.leave_type_id, la.form_id, la.start_date, la.end_date,
+  la.total_days, la.leave_category, la.reason, la.is_during_exam, la.contact_during_leave,
+  la.remarks, la.attachments, la.payload, la.status, la.reviewer_id, la.review_reason,
+  la.reviewed_at, la.deleted_at, la.created_at, la.updated_at
+`;
+
+const LEAVE_ADJUSTMENT_COLUMNS = `
+  ladj.id, ladj.leave_application_id, ladj.adjustment_date, ladj.period,
+  ladj.subject_code, ladj.class_section, ladj.room_no, ladj.alternate_faculty_id,
+  ladj.confirmation_status, ladj.remarks, ladj.confirmed_at, ladj.created_at
+`;
 
 export const getLeaveBalance = async (req: AuthRequest, res: Response) => {
   try {
     const [rows] = await pool.execute(
-      `SELECT lb.*, lt.name, lt.code, lt.description,
+      `SELECT ${LEAVE_BALANCE_COLUMNS}, lt.name, lt.code, lt.description,
               lr.accrual_rate, lr.accrual_period, lr.max_balance,
               (lb.balance - lb.reserved) as available
        FROM leave_balances lb 
@@ -83,19 +106,38 @@ export const applyLeave = async (req: AuthRequest, res: Response) => {
 
 export const getLeaveApplications = async (req: AuthRequest, res: Response) => {
   try {
-    const [rows]: any = await pool.execute(
-      `SELECT la.*, lt.name as leave_type, lt.code as leave_code, f.name as reviewer_name 
-       FROM leave_applications la 
-       JOIN leave_types lt ON la.leave_type_id = lt.id 
-       LEFT JOIN faculty f ON la.reviewer_id = f.id 
-       WHERE la.faculty_id = ? AND la.status != 'DELETED'
-       ORDER BY la.created_at DESC`,
-      [req.user!.id]
+    const { limit, offset } = parseLimitOffsetPagination(req.query, 50);
+    const statuses = parseStatusFilter(req.query.status, ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED']);
+
+    let whereClause = `WHERE la.faculty_id = ?`;
+    const params: any[] = [req.user!.id];
+
+    if (statuses.length > 0) {
+      whereClause += ` AND la.status IN (${statuses.map(() => '?').join(', ')})`;
+      params.push(...statuses);
+    } else {
+      whereClause += ` AND la.status != 'DELETED'`;
+    }
+
+    const [[{ total }]]: any = await pool.execute(
+      `SELECT COUNT(*) as total FROM leave_applications la ${whereClause}`,
+      params
     );
-    
+
+    const [rows]: any = await pool.execute(
+      `SELECT ${LEAVE_LIST_COLUMNS}, lt.name as leave_type, lt.code as leave_code, f.name as reviewer_name
+       FROM leave_applications la
+       JOIN leave_types lt ON la.leave_type_id = lt.id
+       LEFT JOIN faculty f ON la.reviewer_id = f.id
+       ${whereClause}
+       ORDER BY la.created_at DESC
+       LIMIT ${limit} OFFSET ${offset}`,
+      params
+    );
+
     for (const row of rows) {
       const [adjustments] = await pool.execute(
-        `SELECT ladj.*, f.name as alternate_faculty_name, f.designation as alternate_designation, f.email as alternate_email
+        `SELECT ${LEAVE_ADJUSTMENT_COLUMNS}, f.name as alternate_faculty_name, f.designation as alternate_designation, f.email as alternate_email
          FROM leave_adjustments ladj
          JOIN faculty f ON ladj.alternate_faculty_id = f.id
          WHERE ladj.leave_application_id = ?
@@ -104,7 +146,8 @@ export const getLeaveApplications = async (req: AuthRequest, res: Response) => {
       );
       row.adjustments = adjustments;
     }
-    
+
+    res.setHeader('X-Total-Count', String(total));
     res.json(rows);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
@@ -165,23 +208,54 @@ export const updateLeaveStatus = async (req: AuthRequest, res: Response) => {
 
 export const getPendingLeaves = async (req: AuthRequest, res: Response) => {
   try {
+    const { limit, offset } = parseLimitOffsetPagination(req.query, 50);
+    const statuses = parseStatusFilter(req.query.status, ['PENDING', 'APPROVED', 'REJECTED']);
+
+    let whereClause = '';
+    const params: any[] = [];
+
+    if (statuses.length > 0) {
+      whereClause = `WHERE la.status IN (${statuses.map(() => '?').join(', ')})`;
+      params.push(...statuses);
+    } else {
+      whereClause = `WHERE la.status IN ('PENDING', 'APPROVED', 'REJECTED')`;
+    }
+
+    const [statusCountRows]: any = await pool.execute(
+      `SELECT la.status, COUNT(*) as count
+       FROM leave_applications la
+       WHERE la.status IN ('PENDING', 'APPROVED', 'REJECTED')
+       GROUP BY la.status`
+    );
+
+    const counts: Record<string, number> = { PENDING: 0, APPROVED: 0, REJECTED: 0 };
+    for (const row of statusCountRows) {
+      counts[row.status] = Number(row.count);
+    }
+
+    const total = statuses.length > 0
+      ? statuses.reduce((sum, st) => sum + (counts[st] || 0), 0)
+      : counts.PENDING + counts.APPROVED + counts.REJECTED;
+
     const [rows]: any = await pool.execute(
-      `SELECT la.*, lt.name as leave_type, lt.code as leave_code, 
+      `SELECT ${LEAVE_LIST_COLUMNS}, lt.name as leave_type, lt.code as leave_code,
               f.name as faculty_name, f.department, f.designation, f.employee_id,
               ft.category as faculty_category,
               r.name as reviewer_name
-       FROM leave_applications la 
-       JOIN leave_types lt ON la.leave_type_id = lt.id 
-       JOIN faculty f ON la.faculty_id = f.id 
+       FROM leave_applications la
+       JOIN leave_types lt ON la.leave_type_id = lt.id
+       JOIN faculty f ON la.faculty_id = f.id
        JOIN faculty_types ft ON f.faculty_type_id = ft.id
        LEFT JOIN faculty r ON la.reviewer_id = r.id
-       WHERE la.status IN ('PENDING', 'APPROVED', 'REJECTED') 
-       ORDER BY FIELD(la.status, 'PENDING', 'APPROVED', 'REJECTED'), la.created_at DESC`
+       ${whereClause}
+       ORDER BY FIELD(la.status, 'PENDING', 'APPROVED', 'REJECTED'), la.created_at DESC
+       LIMIT ${limit} OFFSET ${offset}`,
+      params
     );
-    
+
     for (const row of rows) {
       const [adjustments] = await pool.execute(
-        `SELECT ladj.*, f.name as alternate_faculty_name, f.designation as alternate_designation, 
+        `SELECT ${LEAVE_ADJUSTMENT_COLUMNS}, f.name as alternate_faculty_name, f.designation as alternate_designation,
                 f.email as alternate_email, f.department as alternate_department
          FROM leave_adjustments ladj
          JOIN faculty f ON ladj.alternate_faculty_id = f.id
@@ -191,7 +265,11 @@ export const getPendingLeaves = async (req: AuthRequest, res: Response) => {
       );
       row.adjustments = adjustments;
     }
-    
+
+    res.setHeader('X-Total-Count', String(total));
+    res.setHeader('X-Pending-Count', String(counts.PENDING));
+    res.setHeader('X-Approved-Count', String(counts.APPROVED));
+    res.setHeader('X-Rejected-Count', String(counts.REJECTED));
     res.json(rows);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
@@ -201,7 +279,8 @@ export const getPendingLeaves = async (req: AuthRequest, res: Response) => {
 export const getLeaveHistory = async (req: AuthRequest, res: Response) => {
   try {
     const [rows] = await pool.execute(
-      `SELECT lah.*, lt.name as leave_type, lt.code
+      `SELECT lah.id, lah.faculty_id, lah.leave_type_id, lah.accrual_date, lah.accrual_amount,
+              lah.total_balance_after, lah.note, lah.created_at, lt.name as leave_type, lt.code
        FROM leave_accrual_history lah
        JOIN leave_types lt ON lah.leave_type_id = lt.id
        WHERE lah.faculty_id = ?
@@ -313,7 +392,7 @@ export const confirmAdjustment = async (req: AuthRequest, res: Response) => {
 export const getMyAdjustments = async (req: AuthRequest, res: Response) => {
   try {
     const [rows] = await pool.execute(
-      `SELECT ladj.*, la.start_date, la.end_date, la.reason, la.status as leave_status,
+      `SELECT ${LEAVE_ADJUSTMENT_COLUMNS}, la.start_date, la.end_date, la.reason, la.status as leave_status,
               f.name as applicant_name, f.department as applicant_department, f.designation as applicant_designation,
               lt.name as leave_type
        FROM leave_adjustments ladj
@@ -336,7 +415,7 @@ export const getLeaveDetails = async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
     
     const [[leave]]: any = await pool.execute(
-      `SELECT la.*, lt.name as leave_type, lt.code as leave_code,
+      `SELECT ${LEAVE_DETAIL_COLUMNS}, lt.name as leave_type, lt.code as leave_code,
               f.name as faculty_name, f.employee_id, f.department, f.designation, f.email,
               ft.category as faculty_category,
               r.name as reviewer_name
@@ -354,7 +433,7 @@ export const getLeaveDetails = async (req: AuthRequest, res: Response) => {
     }
     
     const [adjustments] = await pool.execute(
-      `SELECT ladj.*, f.name as alternate_faculty_name, f.designation as alternate_designation,
+      `SELECT ${LEAVE_ADJUSTMENT_COLUMNS}, f.name as alternate_faculty_name, f.designation as alternate_designation,
               f.email as alternate_email, f.department as alternate_department
        FROM leave_adjustments ladj
        JOIN faculty f ON ladj.alternate_faculty_id = f.id
@@ -470,7 +549,7 @@ export const getFacultyLeaveBalance = async (req: AuthRequest, res: Response) =>
     const { facultyId } = req.params;
     
     const [rows] = await pool.execute(
-      `SELECT lb.*, lt.name, lt.code, lt.description,
+      `SELECT ${LEAVE_BALANCE_COLUMNS}, lt.name, lt.code, lt.description,
               lr.accrual_rate, lr.accrual_period, lr.max_balance,
               (lb.balance - lb.reserved) as available
        FROM leave_balances lb 
