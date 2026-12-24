@@ -1,4 +1,8 @@
 {
+  "scripts": {
+    "test:kaggle-mcp": "node --test automation/kaggle-mcp/test/preflight.test.mjs",
+    "kaggle:preflight": "node automation/kaggle-mcp/cli.mjs --mode preflight"
+  },
   "dependencies": {
     "dotenv": "^17.2.3",
     "jsonwebtoken": "^9.0.2"
