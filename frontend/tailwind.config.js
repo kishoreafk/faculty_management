@@ -81,6 +81,24 @@ export default {
           800: '#991b1b',
           900: '#7f1d1d',
           950: '#450a0a'
+        },
+        action: {
+          success: '#15803d',
+          'success-hover': '#166534',
+          warning: '#c2410c',
+          'warning-hover': '#9a3412',
+          danger: '#dc2626',
+          'danger-hover': '#b91c1c',
+          neutral: '#4b5563',
+          'neutral-hover': '#374151'
+        },
+        semantic: {
+          success: '#15803d',
+          muted: '#4b5563'
+        },
+        control: {
+          border: '#6b7280',
+          'border-focus': '#2563eb'
         }
       },
       backgroundImage: {

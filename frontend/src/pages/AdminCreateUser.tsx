@@ -58,7 +58,7 @@ export default function AdminCreateUser() {
             value={formData.employee_id}
             onChange={handleChange}
             required
-            className="w-full px-4 py-2 border rounded"
+            className="form-input px-4"
           />
         </div>
 
@@ -70,7 +70,7 @@ export default function AdminCreateUser() {
             value={formData.name}
             onChange={handleChange}
             required
-            className="w-full px-4 py-2 border rounded"
+            className="form-input px-4"
           />
         </div>
 
@@ -82,7 +82,7 @@ export default function AdminCreateUser() {
             value={formData.email}
             onChange={handleChange}
             required
-            className="w-full px-4 py-2 border rounded"
+            className="form-input px-4"
           />
         </div>
 
@@ -94,7 +94,7 @@ export default function AdminCreateUser() {
             value={formData.password}
             onChange={handleChange}
             required
-            className="w-full px-4 py-2 border rounded"
+            className="form-input px-4"
           />
         </div>
 
@@ -106,7 +106,7 @@ export default function AdminCreateUser() {
             value={formData.department}
             onChange={handleChange}
             required
-            className="w-full px-4 py-2 border rounded"
+            className="form-input px-4"
           />
         </div>
 
@@ -118,7 +118,7 @@ export default function AdminCreateUser() {
             value={formData.designation}
             onChange={handleChange}
             required
-            className="w-full px-4 py-2 border rounded"
+            className="form-input px-4"
           />
         </div>
 
@@ -130,7 +130,7 @@ export default function AdminCreateUser() {
             value={formData.joining_date}
             onChange={handleChange}
             required
-            className="w-full px-4 py-2 border rounded"
+            className="form-input px-4"
           />
         </div>
 
@@ -141,7 +141,7 @@ export default function AdminCreateUser() {
             value={formData.faculty_type_id}
             onChange={handleChange}
             required
-            className="w-full px-4 py-2 border rounded"
+            className="form-input px-4"
           >
             <option value="">Select Faculty Type</option>
             {facultyTypes.map((type) => (
@@ -158,7 +158,7 @@ export default function AdminCreateUser() {
             name="role"
             value={formData.role}
             onChange={handleChange}
-            className="w-full px-4 py-2 border rounded"
+            className="form-input px-4"
           >
             <option value="FACULTY">Faculty</option>
             <option value="HOD">HOD</option>
@@ -169,14 +169,14 @@ export default function AdminCreateUser() {
         <div className="flex gap-4 pt-4">
           <button
             type="submit"
-            className="flex-1 px-6 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
+            className="btn btn-primary flex-1 px-6"
           >
             Create User
           </button>
           <button
             type="button"
             onClick={() => navigate('/admin/users')}
-            className="flex-1 px-6 py-2 bg-gray-300 rounded hover:bg-gray-400"
+            className="btn btn-secondary flex-1 px-6"
           >
             Cancel
           </button>

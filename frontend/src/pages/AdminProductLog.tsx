@@ -42,24 +42,24 @@ export default function AdminProductLog() {
         <div className="flex gap-2 mb-6">
           <button
             onClick={() => setFilter('ALL')}
-            className={`px-4 py-2 rounded-lg font-medium transition ${
-              filter === 'ALL' ? 'bg-blue-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-100'
+            className={`btn ${
+              filter === 'ALL' ? 'btn-primary' : 'bg-white text-gray-700 hover:bg-gray-100'
             }`}
           >
             All ({processedRequests.length})
           </button>
           <button
             onClick={() => setFilter('APPROVED')}
-            className={`px-4 py-2 rounded-lg font-medium transition ${
-              filter === 'APPROVED' ? 'bg-green-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-100'
+            className={`btn ${
+              filter === 'APPROVED' ? 'btn-success' : 'bg-white text-gray-700 hover:bg-gray-100'
             }`}
           >
             Approved ({processedRequests.filter(r => r.status === 'APPROVED').length})
           </button>
           <button
             onClick={() => setFilter('REJECTED')}
-            className={`px-4 py-2 rounded-lg font-medium transition ${
-              filter === 'REJECTED' ? 'bg-red-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-100'
+            className={`btn ${
+              filter === 'REJECTED' ? 'btn-danger' : 'bg-white text-gray-700 hover:bg-gray-100'
             }`}
           >
             Rejected ({processedRequests.filter(r => r.status === 'REJECTED').length})

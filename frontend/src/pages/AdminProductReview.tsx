@@ -62,7 +62,7 @@ export default function AdminProductReview() {
           <h1 className="text-3xl font-bold">Product Request Reviews</h1>
           <button
             onClick={() => navigate('/admin/product-log')}
-            className="bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700 transition font-medium"
+            className="btn btn-primary px-6"
           >
             📋 View Product Request Log
           </button>
@@ -110,7 +110,7 @@ export default function AdminProductReview() {
                       const res = await api.get(`/product-requests/${req.id}`);
                       setSelectedRequest(res.data);
                     }}
-                    className="ml-4 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700"
+                    className="btn btn-primary ml-4"
                   >
                     View Details
                   </button>
@@ -150,14 +150,14 @@ export default function AdminProductReview() {
                   <button
                     onClick={() => handleReview('APPROVED')}
                     disabled={loading}
-                    className="flex-1 flex items-center justify-center gap-2 bg-green-600 text-white py-2 rounded-lg hover:bg-green-700 disabled:opacity-50"
+                    className="btn btn-success flex-1 gap-2"
                   >
                     <CheckCircle size={18} /> Approve
                   </button>
                   <button
                     onClick={() => handleReview('REJECTED')}
                     disabled={loading}
-                    className="flex-1 flex items-center justify-center gap-2 bg-red-600 text-white py-2 rounded-lg hover:bg-red-700 disabled:opacity-50"
+                    className="btn btn-danger flex-1 gap-2"
                   >
                     <XCircle size={18} /> Reject
                   </button>
@@ -179,7 +179,7 @@ export default function AdminProductReview() {
               
               <button
                 onClick={() => { setSelectedRequest(null); }}
-                className="w-full mt-2 bg-gray-300 py-2 rounded-lg hover:bg-gray-400"
+                className="btn btn-secondary w-full mt-2"
               >
                 Close
               </button>
@@ -205,15 +205,15 @@ export default function AdminProductReview() {
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 placeholder="Enter reason..."
-                className="w-full border rounded-lg p-3 mb-4 min-h-[100px] focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="form-input p-3 mb-4 min-h-[100px]"
                 autoFocus
               />
               <div className="flex gap-2">
                 <button
                   onClick={submitReview}
                   disabled={loading || !reason.trim()}
-                  className={`flex-1 py-2 rounded-lg font-medium text-white transition disabled:opacity-50 ${
-                    reviewAction === 'APPROVED' ? 'bg-green-600 hover:bg-green-700' : 'bg-red-600 hover:bg-red-700'
+                  className={`btn flex-1 ${
+                    reviewAction === 'APPROVED' ? 'btn-success' : 'btn-danger'
                   }`}
                 >
                   {loading ? 'Processing...' : 'Confirm'}
@@ -224,7 +224,7 @@ export default function AdminProductReview() {
                     setReason('');
                   }}
                   disabled={loading}
-                  className="flex-1 bg-gray-300 py-2 rounded-lg hover:bg-gray-400 transition disabled:opacity-50"
+                  className="btn btn-secondary flex-1"
                 >
                   Cancel
                 </button>

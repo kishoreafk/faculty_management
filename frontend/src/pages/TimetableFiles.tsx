@@ -131,7 +131,7 @@ export default function TimetableFiles() {
           <h1 className="text-3xl font-bold">My Timetables</h1>
           <button
             onClick={() => setShowUpload(!showUpload)}
-            className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700"
+            className="btn btn-primary"
           >
             {showUpload ? 'Cancel' : 'Upload Timetable'}
           </button>
@@ -152,14 +152,14 @@ export default function TimetableFiles() {
                 {(assignedFile.mime_type?.includes('pdf') || assignedFile.mime_type?.includes('image')) && (
                   <button
                     onClick={() => handlePreview(assignedFile.assigned_timetable_file_id)}
-                    className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700"
+                    className="btn btn-primary"
                   >
                     Preview
                   </button>
                 )}
                 <button
                   onClick={() => handleDownload(assignedFile.assigned_timetable_file_id)}
-                  className="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700"
+                  className="btn btn-success"
                 >
                   Download
                 </button>
@@ -179,7 +179,7 @@ export default function TimetableFiles() {
                   required
                   value={formData.title}
                   onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                  className="w-full border rounded px-3 py-2"
+                  className="form-input"
                 />
               </div>
               <div>
@@ -187,7 +187,7 @@ export default function TimetableFiles() {
                 <textarea
                   value={formData.description}
                   onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  className="w-full border rounded px-3 py-2"
+                  className="form-input"
                   rows={3}
                 />
               </div>
@@ -198,7 +198,7 @@ export default function TimetableFiles() {
                     type="number"
                     value={formData.year}
                     onChange={(e) => setFormData({ ...formData, year: e.target.value })}
-                    className="w-full border rounded px-3 py-2"
+                    className="form-input"
                   />
                 </div>
                 <div>
@@ -207,7 +207,7 @@ export default function TimetableFiles() {
                     type="text"
                     value={formData.semester}
                     onChange={(e) => setFormData({ ...formData, semester: e.target.value })}
-                    className="w-full border rounded px-3 py-2"
+                    className="form-input"
                     placeholder="e.g., Fall, Spring, 1, 2"
                   />
                 </div>
@@ -217,7 +217,7 @@ export default function TimetableFiles() {
                 <select
                   value={formData.visibility}
                   onChange={(e) => setFormData({ ...formData, visibility: e.target.value })}
-                  className="w-full border rounded px-3 py-2"
+                  className="form-input"
                 >
                   <option value="PRIVATE">Private</option>
                   <option value="DEPARTMENT">Department</option>
@@ -230,13 +230,13 @@ export default function TimetableFiles() {
                   type="file"
                   required
                   onChange={(e) => setFormData({ ...formData, file: e.target.files?.[0] || null })}
-                  className="w-full border rounded px-3 py-2"
+                  className="form-input"
                 />
               </div>
               <button
                 type="submit"
                 disabled={uploading}
-                className="bg-green-600 text-white px-6 py-2 rounded hover:bg-green-700 disabled:bg-gray-400"
+                className="btn btn-success px-6"
               >
                 {uploading ? 'Uploading...' : 'Upload'}
               </button>
@@ -291,7 +291,7 @@ export default function TimetableFiles() {
                         )}
                         <button
                           onClick={() => handleDownload(file.id)}
-                          className="text-green-600 hover:underline"
+                          className="text-status-success hover:underline"
                         >
                           Download
                         </button>

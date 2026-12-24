@@ -171,7 +171,7 @@ export default function AdminUsers() {
           <h1 className="text-2xl sm:text-3xl font-bold">User Management</h1>
           <button
             onClick={() => window.location.href = '/admin/users/create'}
-            className="px-4 sm:px-6 py-2 bg-green-600 text-white rounded hover:bg-green-700 text-sm sm:text-base whitespace-nowrap"
+            className="btn btn-success px-4 sm:px-6 py-2 text-sm sm:text-base whitespace-nowrap"
           >
             + Create User
           </button>
@@ -183,22 +183,22 @@ export default function AdminUsers() {
             placeholder="Search by name, email, or employee ID"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="flex-1 px-3 sm:px-4 py-2 border rounded text-sm sm:text-base"
+            className="form-input flex-1 sm:px-4 text-sm sm:text-base"
           />
-          <button onClick={handleSearch} className="px-4 sm:px-6 py-2 bg-blue-600 text-white rounded text-sm sm:text-base whitespace-nowrap">
+          <button onClick={handleSearch} className="btn btn-primary px-4 sm:px-6 py-2 text-sm sm:text-base whitespace-nowrap">
             Search
           </button>
         </div>
 
         <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 mb-4">
-          <select value={status} onChange={(e) => setStatus(e.target.value)} className="px-3 sm:px-4 py-2 border rounded text-sm sm:text-base">
+          <select value={status} onChange={(e) => setStatus(e.target.value)} className="form-input sm:w-auto sm:px-4 text-sm sm:text-base">
             <option value="active">Active</option>
             <option value="deleted">Deleted</option>
             <option value="inactive">Inactive</option>
             <option value="">All</option>
           </select>
 
-          <select value={role} onChange={(e) => setRole(e.target.value)} className="px-3 sm:px-4 py-2 border rounded text-sm sm:text-base">
+          <select value={role} onChange={(e) => setRole(e.target.value)} className="form-input sm:w-auto sm:px-4 text-sm sm:text-base">
             <option value="">All Roles</option>
             <option value="FACULTY">Faculty</option>
             <option value="ADMIN">Admin</option>
@@ -207,13 +207,13 @@ export default function AdminUsers() {
 
           {selectedUsers.length > 0 && (
             <>
-              <button onClick={handleBulkApprove} className="px-3 sm:px-4 py-2 bg-green-600 text-white rounded text-sm sm:text-base whitespace-nowrap">
+              <button onClick={handleBulkApprove} className="btn btn-success px-3 sm:px-4 py-2 text-sm sm:text-base whitespace-nowrap">
                 Approve Selected ({selectedUsers.length})
               </button>
-              <button onClick={handleBulkDelete} className="px-3 sm:px-4 py-2 bg-red-600 text-white rounded text-sm sm:text-base whitespace-nowrap">
+              <button onClick={handleBulkDelete} className="btn btn-danger px-3 sm:px-4 py-2 text-sm sm:text-base whitespace-nowrap">
                 Delete Selected ({selectedUsers.length})
               </button>
-              <button onClick={handleBulkPermanentDelete} className="px-3 sm:px-4 py-2 bg-black text-white rounded text-sm sm:text-base whitespace-nowrap">
+              <button onClick={handleBulkPermanentDelete} className="px-3 sm:px-4 py-2 bg-black text-white rounded-lg text-sm sm:text-base whitespace-nowrap">
                 Permanent Delete ({selectedUsers.length})
               </button>
             </>
@@ -297,13 +297,13 @@ export default function AdminUsers() {
                             <>
                               <button
                                 onClick={() => handleApprove(user.id)}
-                                className="px-2 sm:px-3 py-1 bg-green-600 text-white rounded text-xs whitespace-nowrap"
+                                className="btn btn-success px-2 sm:px-3 py-1 text-xs whitespace-nowrap"
                               >
                                 Approve
                               </button>
                               <button
                                 onClick={() => handleReject(user.id)}
-                                className="px-2 sm:px-3 py-1 bg-red-600 text-white rounded text-xs whitespace-nowrap"
+                                className="btn btn-danger px-2 sm:px-3 py-1 text-xs whitespace-nowrap"
                               >
                                 Reject
                               </button>
@@ -311,7 +311,7 @@ export default function AdminUsers() {
                           ) : user.deleted ? (
                             <button
                               onClick={() => handleRestore(user.id)}
-                              className="px-2 sm:px-3 py-1 bg-green-600 text-white rounded text-xs whitespace-nowrap"
+                              className="btn btn-success px-2 sm:px-3 py-1 text-xs whitespace-nowrap"
                             >
                               Restore
                             </button>
@@ -319,25 +319,25 @@ export default function AdminUsers() {
                             <>
                               <button
                                 onClick={() => window.location.href = `/admin/users/${user.id}`}
-                                className="px-2 sm:px-3 py-1 bg-blue-600 text-white rounded text-xs whitespace-nowrap"
+                                className="btn btn-primary px-2 sm:px-3 py-1 text-xs whitespace-nowrap"
                               >
                                 View
                               </button>
                               <button
                                 onClick={() => handleForceLogout(user.id)}
-                                className="px-2 sm:px-3 py-1 bg-orange-600 text-white rounded text-xs whitespace-nowrap hidden sm:inline-block"
+                                className="btn btn-warning px-2 sm:px-3 py-1 text-xs whitespace-nowrap hidden sm:inline-flex"
                               >
                                 Logout
                               </button>
                               <button
                                 onClick={() => handleDelete(user.id)}
-                                className="px-2 sm:px-3 py-1 bg-red-600 text-white rounded text-xs whitespace-nowrap"
+                                className="btn btn-danger px-2 sm:px-3 py-1 text-xs whitespace-nowrap"
                               >
                                 Delete
                               </button>
                               <button
                                 onClick={() => handlePermanentDelete(user.id)}
-                                className="px-2 sm:px-3 py-1 bg-black text-white rounded text-xs whitespace-nowrap"
+                                className="px-2 sm:px-3 py-1 bg-black text-white rounded-lg text-xs whitespace-nowrap"
                               >
                                 Permanent
                               </button>

@@ -125,7 +125,7 @@ export default function Vaultify() {
           <h1 className="text-3xl font-bold">Vaultify - Document Safe</h1>
           <button
             onClick={() => setShowUpload(!showUpload)}
-            className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700"
+            className="btn btn-primary"
           >
             {showUpload ? 'Cancel' : 'Upload Document'}
           </button>
@@ -142,7 +142,7 @@ export default function Vaultify() {
                   required
                   value={formData.title}
                   onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                  className="w-full border rounded px-3 py-2"
+                  className="form-input"
                 />
               </div>
               <div>
@@ -150,7 +150,7 @@ export default function Vaultify() {
                 <textarea
                   value={formData.description}
                   onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  className="w-full border rounded px-3 py-2"
+                  className="form-input"
                   rows={3}
                 />
               </div>
@@ -159,7 +159,7 @@ export default function Vaultify() {
                 <select
                   value={formData.category_id}
                   onChange={(e) => setFormData({ ...formData, category_id: e.target.value })}
-                  className="w-full border rounded px-3 py-2"
+                  className="form-input"
                 >
                   <option value="">Select Category</option>
                   {categories.map(cat => (
@@ -172,7 +172,7 @@ export default function Vaultify() {
                 <select
                   value={formData.visibility}
                   onChange={(e) => setFormData({ ...formData, visibility: e.target.value })}
-                  className="w-full border rounded px-3 py-2"
+                  className="form-input"
                 >
                   <option value="PRIVATE">Private</option>
                   <option value="DEPARTMENT">Department</option>
@@ -185,13 +185,13 @@ export default function Vaultify() {
                   type="file"
                   required
                   onChange={(e) => setFormData({ ...formData, file: e.target.files?.[0] || null })}
-                  className="w-full border rounded px-3 py-2"
+                  className="form-input"
                 />
               </div>
               <button
                 type="submit"
                 disabled={uploading}
-                className="bg-green-600 text-white px-6 py-2 rounded hover:bg-green-700 disabled:bg-gray-400"
+                className="btn btn-success px-6"
               >
                 {uploading ? 'Uploading...' : 'Upload'}
               </button>
@@ -244,7 +244,7 @@ export default function Vaultify() {
                         )}
                         <button
                           onClick={() => handleDownload(file.id)}
-                          className="text-green-600 hover:underline"
+                          className="text-status-success hover:underline"
                         >
                           Download
                         </button>

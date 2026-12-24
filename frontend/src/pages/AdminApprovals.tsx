@@ -92,7 +92,7 @@ export default function AdminApprovals() {
                       <select
                         value={selectedRole[faculty.id] || 'FACULTY'}
                         onChange={(e) => setSelectedRole({...selectedRole, [faculty.id]: e.target.value})}
-                        className="px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                        className="form-input w-auto"
                       >
                         <option value="FACULTY">FACULTY</option>
                         <option value="HOD">HOD</option>
@@ -104,7 +104,7 @@ export default function AdminApprovals() {
                     <button
                       onClick={() => handleApprove(faculty.id)}
                       disabled={loading}
-                      className="flex items-center gap-2 bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 disabled:opacity-50"
+                      className="btn btn-success gap-2"
                     >
                       <CheckCircle size={18} />
                       Approve
@@ -112,7 +112,7 @@ export default function AdminApprovals() {
                     <button
                       onClick={() => setShowRejectModal(faculty.id)}
                       disabled={loading}
-                      className="flex items-center gap-2 bg-red-600 text-white px-4 py-2 rounded-lg hover:bg-red-700 disabled:opacity-50"
+                      className="btn btn-danger gap-2"
                     >
                       <XCircle size={18} />
                       Reject
@@ -138,7 +138,7 @@ export default function AdminApprovals() {
             <textarea
               value={rejectReason}
               onChange={(e) => setRejectReason(e.target.value)}
-              className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+              className="form-input"
               rows={4}
               placeholder="Enter reason for rejection..."
             />
@@ -146,7 +146,7 @@ export default function AdminApprovals() {
               <button
                 onClick={() => handleReject(showRejectModal)}
                 disabled={loading || !rejectReason.trim()}
-                className="flex-1 bg-red-600 text-white py-2 rounded-lg hover:bg-red-700 disabled:opacity-50"
+                className="btn btn-danger flex-1"
               >
                 Confirm Reject
               </button>
@@ -156,7 +156,7 @@ export default function AdminApprovals() {
                   setRejectReason('');
                 }}
                 disabled={loading}
-                className="flex-1 bg-gray-300 text-gray-700 py-2 rounded-lg hover:bg-gray-400 disabled:opacity-50"
+                className="btn btn-secondary flex-1"
               >
                 Cancel
               </button>

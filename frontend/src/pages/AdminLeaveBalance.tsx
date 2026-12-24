@@ -102,7 +102,7 @@ export default function AdminLeaveBalance() {
             Select Faculty
           </label>
           <select
-            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+            className="form-input px-4"
             value={selectedFaculty || ''}
             onChange={(e) => handleFacultySelect(Number(e.target.value))}
           >
@@ -164,7 +164,7 @@ export default function AdminLeaveBalance() {
                         <input
                           type="number"
                           step="0.5"
-                          className="w-24 px-2 py-1 border rounded"
+                          className="form-input w-24 px-2 py-1"
                           value={newBalance}
                           onChange={(e) => setNewBalance(e.target.value)}
                         />
@@ -180,20 +180,20 @@ export default function AdminLeaveBalance() {
                           <input
                             type="text"
                             placeholder="Reason (min 10 chars)"
-                            className="w-full px-2 py-1 border rounded text-sm"
+                            className="form-input px-2 py-1 text-sm"
                             value={reason}
                             onChange={(e) => setReason(e.target.value)}
                           />
                           <div className="flex gap-2">
                             <button
                               onClick={() => handleUpdate(balance.leave_type_id)}
-                              className="px-3 py-1 bg-green-600 text-white rounded text-sm hover:bg-green-700"
+                              className="btn btn-success px-3 py-1 text-sm"
                             >
                               Save
                             </button>
                             <button
                               onClick={() => setEditMode(null)}
-                              className="px-3 py-1 bg-gray-400 text-white rounded text-sm hover:bg-gray-500"
+                              className="btn btn-neutral px-3 py-1 text-sm"
                             >
                               Cancel
                             </button>
@@ -202,7 +202,7 @@ export default function AdminLeaveBalance() {
                       ) : (
                         <button
                           onClick={() => handleEdit(balance.leave_type_id, balance.balance)}
-                          className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
+                          className="btn btn-primary"
                         >
                           Edit
                         </button>

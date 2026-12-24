@@ -71,7 +71,7 @@ export default function ProductRequests() {
           </h1>
           <button
             onClick={() => setShowForm(!showForm)}
-            className="flex items-center justify-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 text-sm sm:text-base"
+            className="btn btn-primary gap-2 text-sm sm:text-base"
           >
             <Plus size={18} /> New Request
           </button>
@@ -87,21 +87,21 @@ export default function ProductRequests() {
             <form onSubmit={handleSubmit(onSubmit)} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium mb-1">Item Name</label>
-                <input {...register('item_name')} className="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" required />
+                <input {...register('item_name')} className="form-input sm:px-4" required />
               </div>
               <div>
                 <label className="block text-sm font-medium mb-1">Quantity</label>
-                <input {...register('quantity')} type="number" min="1" className="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" required />
+                <input {...register('quantity')} type="number" min="1" className="form-input sm:px-4" required />
               </div>
               <div className="sm:col-span-2">
                 <label className="block text-sm font-medium mb-1">Reason/Purpose</label>
-                <textarea {...register('reason')} className="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" rows={3} required />
+                <textarea {...register('reason')} className="form-input sm:px-4" rows={3} required />
               </div>
               <div className="sm:col-span-2 flex flex-col sm:flex-row gap-2">
-                <button type="submit" className="bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700 font-medium">
+                <button type="submit" className="btn btn-primary px-6">
                   Submit
                 </button>
-                <button type="button" onClick={() => setShowForm(false)} className="bg-gray-300 text-gray-700 px-6 py-2 rounded-lg hover:bg-gray-400 font-medium">
+                <button type="button" onClick={() => setShowForm(false)} className="btn btn-secondary px-6">
                   Cancel
                 </button>
               </div>
@@ -128,7 +128,7 @@ export default function ProductRequests() {
                     <td className="px-3 sm:px-6 py-3 sm:py-4">
                       <div className="font-medium text-sm">{req.item_name}</div>
                       <div className="text-xs text-gray-500 mt-1">{req.reason}</div>
-                      <div className="text-xs text-gray-400 mt-1 lg:hidden">
+                      <div className="text-xs text-muted-aa mt-1 lg:hidden">
                         {formatDate(req.created_at)}
                       </div>
                     </td>
@@ -151,7 +151,7 @@ export default function ProductRequests() {
                           <div className="text-gray-600">{req.admin_reason}</div>
                         </div>
                       ) : (
-                        <span className="text-gray-400 text-sm">-</span>
+                        <span className="text-muted-aa text-sm">-</span>
                       )}
                     </td>
                     <td className="px-3 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-gray-500 hidden lg:table-cell">

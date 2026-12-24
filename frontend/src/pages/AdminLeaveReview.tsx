@@ -89,7 +89,7 @@ export default function AdminLeaveReview() {
           <h1 className="text-3xl font-bold">Leave Applications Review</h1>
           <button
             onClick={() => navigate('/admin/leave-log')}
-            className="bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700 transition font-medium"
+            className="btn btn-primary px-6"
           >
             📋 View Leave Request Log
           </button>
@@ -260,14 +260,14 @@ export default function AdminLeaveReview() {
                       <button
                         onClick={() => handleReview('APPROVED')}
                         disabled={loading}
-                        className="flex-1 bg-green-600 text-white py-3 rounded-lg hover:bg-green-700 transition font-medium disabled:bg-gray-400"
+                        className="btn btn-success flex-1 py-3"
                       >
                         ✓ Approve
                       </button>
                       <button
                         onClick={() => handleReview('REJECTED')}
                         disabled={loading}
-                        className="flex-1 bg-red-600 text-white py-3 rounded-lg hover:bg-red-700 transition font-medium disabled:bg-gray-400"
+                        className="btn btn-danger flex-1 py-3"
                       >
                         ✗ Reject
                       </button>
@@ -316,15 +316,15 @@ export default function AdminLeaveReview() {
                 value={reasonText}
                 onChange={(e) => setReasonText(e.target.value)}
                 placeholder="Enter reason..."
-                className="w-full border rounded-lg p-3 mb-4 min-h-[100px] focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="form-input p-3 mb-4 min-h-[100px]"
                 autoFocus
               />
               <div className="flex gap-2">
                 <button
                   onClick={submitReview}
                   disabled={loading || !reasonText.trim()}
-                  className={`flex-1 py-2 rounded-lg font-medium text-white transition disabled:opacity-50 ${
-                    reviewAction === 'APPROVED' ? 'bg-green-600 hover:bg-green-700' : 'bg-red-600 hover:bg-red-700'
+                  className={`btn flex-1 ${
+                    reviewAction === 'APPROVED' ? 'btn-success' : 'btn-danger'
                   }`}
                 >
                   {loading ? 'Processing...' : 'Confirm'}
@@ -335,7 +335,7 @@ export default function AdminLeaveReview() {
                     setReasonText('');
                   }}
                   disabled={loading}
-                  className="flex-1 bg-gray-300 py-2 rounded-lg hover:bg-gray-400 transition disabled:opacity-50"
+                  className="btn btn-secondary flex-1"
                 >
                   Cancel
                 </button>

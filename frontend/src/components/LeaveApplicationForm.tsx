@@ -123,7 +123,7 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
           <label className="block text-sm font-medium mb-1">Leave Type *</label>
-          <select {...register('leave_type_id')} className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" required>
+          <select {...register('leave_type_id')} className="form-input px-4" required>
             <option value="">Select Leave Type</option>
             {balances.map((b: any) => (
               <option key={b.leave_type_id} value={b.leave_type_id}>
@@ -140,7 +140,7 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
 
         <div>
           <label className="block text-sm font-medium mb-1">Leave Category</label>
-          <select {...register('leave_category')} className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+          <select {...register('leave_category')} className="form-input px-4">
             <option value="FULL_DAY">Full Day</option>
             <option value="HALF_DAY">Half Day</option>
             <option value="HOURLY">Hourly</option>
@@ -149,28 +149,28 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
 
         <div>
           <label className="block text-sm font-medium mb-1">Start Date *</label>
-          <input {...register('start_date')} type="date" min={new Date().toISOString().split('T')[0]} className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" required />
+          <input {...register('start_date')} type="date" min={new Date().toISOString().split('T')[0]} className="form-input px-4" required />
         </div>
 
         <div>
           <label className="block text-sm font-medium mb-1">End Date *</label>
-          <input {...register('end_date')} type="date" min={startDate || new Date().toISOString().split('T')[0]} className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" required />
+          <input {...register('end_date')} type="date" min={startDate || new Date().toISOString().split('T')[0]} className="form-input px-4" required />
         </div>
 
         <div>
           <label className="block text-sm font-medium mb-1">Total Days *</label>
-          <input {...register('total_days')} type="number" step="0.5" className="w-full px-4 py-2 border rounded-lg bg-gray-50" readOnly />
+          <input {...register('total_days')} type="number" step="0.5" className="form-input px-4 bg-gray-50" readOnly />
         </div>
 
         <div>
           <label className="block text-sm font-medium mb-1">Contact During Leave</label>
-          <input {...register('contact_during_leave')} type="text" placeholder="Phone/Email" className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
+          <input {...register('contact_during_leave')} type="text" placeholder="Phone/Email" className="form-input px-4" />
         </div>
       </div>
 
       <div>
         <label className="block text-sm font-medium mb-1">Reason for Leave *</label>
-        <textarea {...register('reason')} rows={3} className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Provide detailed justification" required />
+        <textarea {...register('reason')} rows={3} className="form-input px-4" placeholder="Provide detailed justification" required />
       </div>
 
       <div className="flex items-center">
@@ -180,7 +180,7 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
 
       <div>
         <label className="block text-sm font-medium mb-1">Additional Remarks</label>
-        <textarea {...register('remarks')} rows={2} className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Optional notes" />
+        <textarea {...register('remarks')} rows={2} className="form-input px-4" placeholder="Optional notes" />
       </div>
 
       {/* Alternate Faculty Assignment - Teaching Staff Only */}
@@ -188,7 +188,7 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
         <div className="border-t pt-6">
           <div className="flex justify-between items-center mb-4">
             <h3 className="font-semibold text-lg">Alternate Faculty Assignment *</h3>
-            <button type="button" onClick={addAdjustment} className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm">
+            <button type="button" onClick={addAdjustment} className="btn btn-success text-sm">
               + Add Adjustment
             </button>
           </div>
@@ -206,32 +206,32 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-sm font-medium mb-1">Date *</label>
-                  <input type="date" value={adj.date} onChange={(e) => updateAdjustment(index, 'date', e.target.value)} min={startDate} max={endDate} className="w-full px-3 py-2 border rounded-lg" required />
+                  <input type="date" value={adj.date} onChange={(e) => updateAdjustment(index, 'date', e.target.value)} min={startDate} max={endDate} className="form-input" required />
                 </div>
 
                 <div>
                   <label className="block text-sm font-medium mb-1">Period/Time *</label>
-                  <input type="text" value={adj.period} onChange={(e) => updateAdjustment(index, 'period', e.target.value)} placeholder="e.g., 10:00-11:00" className="w-full px-3 py-2 border rounded-lg" required />
+                  <input type="text" value={adj.period} onChange={(e) => updateAdjustment(index, 'period', e.target.value)} placeholder="e.g., 10:00-11:00" className="form-input" required />
                 </div>
 
                 <div>
                   <label className="block text-sm font-medium mb-1">Subject Code *</label>
-                  <input type="text" value={adj.subject} onChange={(e) => updateAdjustment(index, 'subject', e.target.value)} placeholder="e.g., CS-301" className="w-full px-3 py-2 border rounded-lg" required />
+                  <input type="text" value={adj.subject} onChange={(e) => updateAdjustment(index, 'subject', e.target.value)} placeholder="e.g., CS-301" className="form-input" required />
                 </div>
 
                 <div>
                   <label className="block text-sm font-medium mb-1">Class/Section *</label>
-                  <input type="text" value={adj.class_section} onChange={(e) => updateAdjustment(index, 'class_section', e.target.value)} placeholder="e.g., CSE - III Year A" className="w-full px-3 py-2 border rounded-lg" required />
+                  <input type="text" value={adj.class_section} onChange={(e) => updateAdjustment(index, 'class_section', e.target.value)} placeholder="e.g., CSE - III Year A" className="form-input" required />
                 </div>
 
                 <div>
                   <label className="block text-sm font-medium mb-1">Room No.</label>
-                  <input type="text" value={adj.room_no} onChange={(e) => updateAdjustment(index, 'room_no', e.target.value)} placeholder="e.g., Lab-201" className="w-full px-3 py-2 border rounded-lg" />
+                  <input type="text" value={adj.room_no} onChange={(e) => updateAdjustment(index, 'room_no', e.target.value)} placeholder="e.g., Lab-201" className="form-input" />
                 </div>
 
                 <div>
                   <label className="block text-sm font-medium mb-1">Alternate Faculty *</label>
-                  <select value={adj.alternate_faculty_id} onChange={(e) => updateAdjustment(index, 'alternate_faculty_id', e.target.value)} className="w-full px-3 py-2 border rounded-lg" required>
+                  <select value={adj.alternate_faculty_id} onChange={(e) => updateAdjustment(index, 'alternate_faculty_id', e.target.value)} className="form-input" required>
                     <option value="">Select Faculty</option>
                     {alternateFaculty.map((f: any) => (
                       <option key={f.id} value={f.id}>{f.name} ({f.designation})</option>
@@ -241,7 +241,7 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
 
                 <div className="md:col-span-3">
                   <label className="block text-sm font-medium mb-1">Remarks</label>
-                  <input type="text" value={adj.remarks} onChange={(e) => updateAdjustment(index, 'remarks', e.target.value)} placeholder="Additional notes" className="w-full px-3 py-2 border rounded-lg" />
+                  <input type="text" value={adj.remarks} onChange={(e) => updateAdjustment(index, 'remarks', e.target.value)} placeholder="Additional notes" className="form-input" />
                 </div>
               </div>
             </div>
@@ -255,7 +255,7 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
         <label className="text-sm">I confirm that all information provided is correct and accurate. *</label>
       </div>
 
-      <button type="submit" disabled={loading} className="w-full bg-blue-600 text-white py-3 rounded-lg hover:bg-blue-700 transition font-medium disabled:bg-gray-400">
+      <button type="submit" disabled={loading} className="btn btn-primary w-full py-3">
         {loading ? 'Submitting...' : 'Submit Leave Application'}
       </button>
     </form>
