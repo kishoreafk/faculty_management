@@ -48,7 +48,10 @@ export const uploadFile = async (req: AuthRequest, res: Response) => {
     finalPath = path.join(facultyDir, storedFilename);
     await fs.promises.rename(file.path, finalPath);
 
-    const checksum = await computeFileSha256(finalPath);
+    const [checksum, verifiedMimeType] = await Promise.all([
+      computeFileSha256(finalPath),
+      resolveUploadedMimeType(finalPath, file.mimetype),
+    ]);
     const fileSizeKb = Math.round(file.size / 1024);
 
     const [result] = await pool.execute<ResultSetHeader>(
@@ -183,14 +186,15 @@ export const downloadFile = async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: 'File not found on disk' });
     }
 
+    const downloadMimeType = await resolveDownloadMimeType(filePath, file.mime_type);
+
     await pool.execute(
       `INSERT INTO vault_access_logs (file_id, action, performed_by, ip_address, user_agent) 
        VALUES (?, 'DOWNLOAD', ?, ?, ?)`,
       [id, userId, req.ip, req.get('user-agent')]
     );
 
-    res.setHeader('Content-Type', file.mime_type);
-    res.setHeader('Content-Disposition', `attachment; filename="${file.original_filename}"`);
+    applyDownloadHeaders(res, downloadMimeType, file.original_filename);
     
     streamFileToResponse(filePath, res);
   } catch (error: any) {
@@ -241,8 +245,9 @@ export const previewFile = async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: 'File not found on disk' });
     }
 
-    if (!file.mime_type.includes('pdf') && !file.mime_type.includes('image')) {
-      return res.status(400).json({ error: 'Preview not available for this file type' });
+    const verifiedMimeType = await resolvePreviewMimeType(filePath, file.mime_type);
+    if (!verifiedMimeType) {
+      return res.status(415).json({ error: 'Preview not available for this file type' });
     }
 
     if (userId) {
@@ -253,8 +258,7 @@ export const previewFile = async (req: AuthRequest, res: Response) => {
       );
     }
 
-    res.setHeader('Content-Type', file.mime_type);
-    res.setHeader('Content-Disposition', `inline; filename="${file.original_filename}"`);
+    applyPreviewHeaders(res, verifiedMimeType, file.original_filename);
     
     streamFileToResponse(filePath, res);
   } catch (error: any) {
