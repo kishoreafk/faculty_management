@@ -10,6 +10,7 @@ export interface AuthStatusCacheEntry {
   active: boolean;
   deleted: boolean;
   approved: boolean;
+  role: string;
   expiresAt: number;
 }
 
@@ -107,11 +108,14 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
     const facultyId = Number(decoded?.id);
     const cachedStatus = Number.isFinite(facultyId) ? getCachedAuthStatus(facultyId) : null;
 
-    let status: { active: boolean; deleted: boolean; approved: boolean } | null = cachedStatus;
+    let status: { active: boolean; deleted: boolean; approved: boolean; role: string } | null = cachedStatus;
 
     if (!status) {
       const [users]: any = await pool.execute(
-        'SELECT id, active, deleted, approved FROM faculty WHERE id = ?',
+        `SELECT f.id, f.active, f.deleted, f.approved, r.name as role
+         FROM faculty f
+         JOIN roles r ON f.role_id = r.id
+         WHERE f.id = ?`,
         [decoded.id]
       );
 
@@ -123,7 +127,8 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
       status = {
         active: Boolean(users[0].active),
         deleted: Boolean(users[0].deleted),
-        approved: Boolean(users[0].approved)
+        approved: Boolean(users[0].approved),
+        role: String(users[0].role || decoded.role || '')
       };
 
       if (Number.isFinite(facultyId)) {
@@ -136,8 +141,11 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
       return res.status(401).json({ error: 'Account deactivated or removed' });
     }
     
-    req.user = decoded;
-    console.log('✅ User authenticated:', decoded.email, 'Role:', decoded.role);
+    req.user = {
+      ...decoded,
+      role: status.role
+    };
+    console.log('✅ User authenticated:', decoded.email, 'Role:', req.user!.role);
     next();
   } catch (error) {
     console.error('❌ Authentication error:', error);
