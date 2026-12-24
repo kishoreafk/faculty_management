@@ -5,18 +5,23 @@ import { Calendar, Package, FileText, LogOut, Menu, LayoutDashboard, Users, Clip
 import api from '../utils/api';
 import { formatDateTime } from '../utils/dateFormat';
 import IconButton from './IconButton';
+import { useNotifications } from '../hooks/useNotifications';
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<any>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [notificationCount, setNotificationCount] = useState(0);
-  const [notifications, setNotifications] = useState<any[]>([]);
   const [notificationOpen, setNotificationOpen] = useState(false);
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
   const profileDropdownRef = useRef<HTMLDivElement>(null);
   const notificationRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
   const navigate = useNavigate();
+
+  const { notificationCount, notifications } = useNotifications({
+    role: profile?.role_name,
+    isOpen: notificationOpen,
+    pathname: location.pathname,
+  });
 
   useEffect(() => {
     // Set initial sidebar state based on screen size
@@ -35,47 +40,22 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    api.get('/auth/profile').then((res) => setProfile(res.data));
-  }, []);
+    let active = true;
+    api
+      .get('/auth/profile')
+      .then((res) => {
+        if (active) {
+          setProfile(res.data);
+        }
+      })
+      .catch(() => {
+        // Handled by api interceptor / auth state
+      });
 
-  useEffect(() => {
-    const fetchNotifications = () => {
-      api.get('/dashboard/notifications').then((res) => setNotificationCount(res.data.total));
-      api.get('/dashboard/notifications/list').then((res) => setNotifications(res.data.notifications || []));
-    };
-    
-    fetchNotifications();
-    const interval = setInterval(fetchNotifications, 5000);
-    
-    const handleNotificationUpdate = () => {
-      fetchNotifications();
-    };
-    
-    const handleVisibilityChange = () => {
-      if (!document.hidden) {
-        fetchNotifications();
-      }
-    };
-    
-    window.addEventListener('notificationUpdate', handleNotificationUpdate);
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    window.addEventListener('focus', fetchNotifications);
-    
     return () => {
-      clearInterval(interval);
-      window.removeEventListener('notificationUpdate', handleNotificationUpdate);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      window.removeEventListener('focus', fetchNotifications);
+      active = false;
     };
   }, []);
-
-  useEffect(() => {
-    const fetchNotifications = () => {
-      api.get('/dashboard/notifications').then((res) => setNotificationCount(res.data.total));
-      api.get('/dashboard/notifications/list').then((res) => setNotifications(res.data.notifications || []));
-    };
-    fetchNotifications();
-  }, [location.pathname]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -140,6 +120,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   const visibleModules = modules.filter(m => m.roles.includes(profile?.role_name));
 
   const handleLogout = () => {
+    setNotificationOpen(false);
+    setProfileDropdownOpen(false);
+    setProfile(null);
     localStorage.removeItem('accessToken');
     localStorage.removeItem('refreshToken');
     navigate('/login');

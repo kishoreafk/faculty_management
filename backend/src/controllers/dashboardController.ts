@@ -8,7 +8,7 @@ export const getDashboardSummary = async (req: AuthRequest, res: Response) => {
     const facultyId = req.user!.id;
     const role = req.user!.role;
 
-    const [leaveBalances] = await pool.execute(
+    const leaveBalancesQuery = pool.execute(
       `SELECT lb.leave_type_id, lt.code, lt.name, lb.year, lb.balance, lb.reserved, 
               (lb.balance - lb.reserved) AS available
        FROM leave_balances lb
@@ -17,32 +17,54 @@ export const getDashboardSummary = async (req: AuthRequest, res: Response) => {
       [facultyId]
     );
 
+    let leaveBalances;
     let productCount;
     let leaveCount;
     let facultyCount = { count: 0 };
-    
+
     if (role === 'ADMIN' || role === 'SUPER_ADMIN') {
-      [[productCount]] = await pool.execute(
-        `SELECT COUNT(*) as count FROM product_requests WHERE status = 'PENDING'`
-      ) as any;
-      
-      [[leaveCount]] = await pool.execute(
-        `SELECT COUNT(*) as count FROM leave_applications WHERE status = 'PENDING'`
-      ) as any;
-      
-      [[facultyCount]] = await pool.execute(
-        `SELECT COUNT(*) as count FROM faculty WHERE approved = FALSE AND active = TRUE`
-      ) as any;
+      const [
+        leaveBalancesResult,
+        productCountResult,
+        leaveCountResult,
+        facultyCountResult
+      ] = await Promise.all([
+        leaveBalancesQuery,
+        pool.execute(
+          `SELECT COUNT(*) as count FROM product_requests WHERE status = 'PENDING'`
+        ),
+        pool.execute(
+          `SELECT COUNT(*) as count FROM leave_applications WHERE status = 'PENDING'`
+        ),
+        pool.execute(
+          `SELECT COUNT(*) as count FROM faculty WHERE approved = FALSE AND active = TRUE`
+        )
+      ]) as any;
+
+      [leaveBalances] = leaveBalancesResult;
+      [[productCount]] = productCountResult;
+      [[leaveCount]] = leaveCountResult;
+      [[facultyCount]] = facultyCountResult;
     } else {
-      [[productCount]] = await pool.execute(
-        `SELECT COUNT(*) as count FROM product_requests WHERE faculty_id = ? AND status = 'PENDING'`,
-        [facultyId]
-      ) as any;
-      
-      [[leaveCount]] = await pool.execute(
-        `SELECT COUNT(*) as count FROM leave_applications WHERE faculty_id = ? AND status = 'PENDING'`,
-        [facultyId]
-      ) as any;
+      const [
+        leaveBalancesResult,
+        productCountResult,
+        leaveCountResult
+      ] = await Promise.all([
+        leaveBalancesQuery,
+        pool.execute(
+          `SELECT COUNT(*) as count FROM product_requests WHERE faculty_id = ? AND status = 'PENDING'`,
+          [facultyId]
+        ),
+        pool.execute(
+          `SELECT COUNT(*) as count FROM leave_applications WHERE faculty_id = ? AND status = 'PENDING'`,
+          [facultyId]
+        )
+      ]) as any;
+
+      [leaveBalances] = leaveBalancesResult;
+      [[productCount]] = productCountResult;
+      [[leaveCount]] = leaveCountResult;
     }
 
     res.json({
@@ -62,17 +84,21 @@ export const getNotificationCount = async (req: AuthRequest, res: Response) => {
     const role = req.user!.role;
     
     if (role === 'ADMIN' || role === 'SUPER_ADMIN') {
-      const [[pendingLeaves]] = await pool.execute(
-        `SELECT COUNT(*) as count FROM leave_applications WHERE status = 'PENDING'`
-      ) as any;
-      
-      const [[pendingProducts]] = await pool.execute(
-        `SELECT COUNT(*) as count FROM product_requests WHERE status = 'PENDING'`
-      ) as any;
-      
-      const [[pendingFaculty]] = await pool.execute(
-        `SELECT COUNT(*) as count FROM faculty WHERE approved = FALSE AND active = TRUE`
-      ) as any;
+      const [
+        [[pendingLeaves]],
+        [[pendingProducts]],
+        [[pendingFaculty]]
+      ] = await Promise.all([
+        pool.execute(
+          `SELECT COUNT(*) as count FROM leave_applications WHERE status = 'PENDING'`
+        ),
+        pool.execute(
+          `SELECT COUNT(*) as count FROM product_requests WHERE status = 'PENDING'`
+        ),
+        pool.execute(
+          `SELECT COUNT(*) as count FROM faculty WHERE approved = FALSE AND active = TRUE`
+        )
+      ]) as any;
       
       res.json({
         total: pendingLeaves.count + pendingProducts.count + pendingFaculty.count,
@@ -93,33 +119,37 @@ export const getNotifications = async (req: AuthRequest, res: Response) => {
     const role = req.user!.role;
     
     if (role === 'ADMIN' || role === 'SUPER_ADMIN') {
-      const [leaves] = await pool.execute(
-        `SELECT la.id, la.faculty_id, f.name as faculty_name, la.leave_type_id, lt.name as leave_type, 
-                la.start_date, la.end_date, la.total_days, la.created_at, 'LEAVE' as type
-         FROM leave_applications la
-         JOIN faculty f ON la.faculty_id = f.id
-         JOIN leave_types lt ON la.leave_type_id = lt.id
-         WHERE la.status = 'PENDING'
-         ORDER BY la.created_at DESC`
-      ) as any;
-      
-      const [products] = await pool.execute(
-        `SELECT pr.id, pr.faculty_id, f.name as faculty_name, pr.item_name, pr.quantity, 
-                pr.reason, pr.created_at, 'PRODUCT' as type
-         FROM product_requests pr
-         JOIN faculty f ON pr.faculty_id = f.id
-         WHERE pr.status = 'PENDING'
-         ORDER BY pr.created_at DESC`
-      ) as any;
-      
-      const [faculty] = await pool.execute(
-        `SELECT f.id, f.name as faculty_name, f.email, f.department, ft.name as faculty_type, 
-                f.created_at, 'USER' as type
-         FROM faculty f
-         JOIN faculty_types ft ON f.faculty_type_id = ft.id
-         WHERE f.approved = FALSE AND f.active = TRUE
-         ORDER BY f.created_at ASC`
-      ) as any;
+      const [
+        [leaves],
+        [products],
+        [faculty]
+      ] = await Promise.all([
+        pool.execute(
+          `SELECT la.id, la.faculty_id, f.name as faculty_name, la.leave_type_id, lt.name as leave_type, 
+                  la.start_date, la.end_date, la.total_days, la.created_at, 'LEAVE' as type
+           FROM leave_applications la
+           JOIN faculty f ON la.faculty_id = f.id
+           JOIN leave_types lt ON la.leave_type_id = lt.id
+           WHERE la.status = 'PENDING'
+           ORDER BY la.created_at DESC`
+        ),
+        pool.execute(
+          `SELECT pr.id, pr.faculty_id, f.name as faculty_name, pr.item_name, pr.quantity, 
+                  pr.reason, pr.created_at, 'PRODUCT' as type
+           FROM product_requests pr
+           JOIN faculty f ON pr.faculty_id = f.id
+           WHERE pr.status = 'PENDING'
+           ORDER BY pr.created_at DESC`
+        ),
+        pool.execute(
+          `SELECT f.id, f.name as faculty_name, f.email, f.department, ft.name as faculty_type, 
+                  f.created_at, 'USER' as type
+           FROM faculty f
+           JOIN faculty_types ft ON f.faculty_type_id = ft.id
+           WHERE f.approved = FALSE AND f.active = TRUE
+           ORDER BY f.created_at ASC`
+        )
+      ]) as any;
       
       const notifications = [...leaves, ...products, ...faculty].sort((a, b) => 
         new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
