@@ -231,8 +231,8 @@ describe('adminUserController parallel read queries', () => {
     assert.equal(getStatus(), 200);
     assert.equal(tracker.calls.length, 2);
     assert.equal(tracker.getPeakInFlight(), 2);
-    assert.deepEqual(tracker.calls[0].params, ['%Ada%', '%Ada%', '%Ada%', 'FACULTY', 'CSE']);
-    assert.deepEqual(tracker.calls[1].params, ['%Ada%', '%Ada%', '%Ada%', 'FACULTY', 'CSE']);
+    assert.deepEqual(tracker.calls[0].params, ['FACULTY', 'CSE', 'Ada%', 'Ada%', 'FACULTY', 'CSE', '%Ada%']);
+    assert.deepEqual(tracker.calls[1].params, ['FACULTY', 'CSE', 'Ada%', 'Ada%', 'FACULTY', 'CSE', '%Ada%']);
     assert.deepEqual(getBody(), {
       total: 17,
       page: 2,
@@ -343,7 +343,7 @@ describe('adminLogsController, vaultifyController, timetableFileController paral
     assert.equal(getStatus(), 200);
     assert.equal(tracker.calls.length, 2);
     assert.equal(tracker.getPeakInFlight(), 2);
-    assert.deepEqual(tracker.calls[0].params, [8, '%Notes%', '%Notes%', 3, 'PRIVATE']);
+    assert.deepEqual(tracker.calls[0].params, [8, '+Notes*', 3, 'PRIVATE']);
     assert.deepEqual(tracker.calls[1].params, [8]);
     assert.deepEqual(getBody(), {
       files,
