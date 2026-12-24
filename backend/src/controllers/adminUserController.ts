@@ -290,11 +290,19 @@ export const updateUser = async (req: AuthRequest, res: Response) => {
     const nextDepartment = department !== undefined ? department : targetUser.department;
     const nextDesignation = designation !== undefined ? designation : targetUser.designation;
     const nextFacultyTypeId = faculty_type_id !== undefined ? faculty_type_id : targetUser.faculty_type_id;
-    
-    await connection.execute(
-      `UPDATE faculty SET department = ?, designation = ?, faculty_type_id = ?, role_id = ? WHERE id = ?`,
-      [nextDepartment, nextDesignation, nextFacultyTypeId, role_id, id]
-    );
+    const roleChanged = Number(role_id) !== Number(targetUser.role_id);
+
+    if (roleChanged) {
+      await connection.execute(
+        `UPDATE faculty SET department = ?, designation = ?, faculty_type_id = ?, role_id = ?, token_version = token_version + 1 WHERE id = ?`,
+        [nextDepartment, nextDesignation, nextFacultyTypeId, role_id, id]
+      );
+    } else {
+      await connection.execute(
+        `UPDATE faculty SET department = ?, designation = ?, faculty_type_id = ?, role_id = ? WHERE id = ?`,
+        [nextDepartment, nextDesignation, nextFacultyTypeId, role_id, id]
+      );
+    }
     
     await connection.execute(
       `INSERT INTO admin_logs (admin_id, action_type, resource_type, resource_id, before_state, after_state, ip_address)
@@ -344,11 +352,19 @@ export const updateCredentials = async (req: AuthRequest, res: Response) => {
     if (password) {
       const hashedPassword = await bcrypt.hash(password, 10);
       await connection.execute(
-        'UPDATE faculty SET password_hash = ?, force_password_reset = ? WHERE id = ?',
+        'UPDATE faculty SET password_hash = ?, force_password_reset = ?, token_version = token_version + 1 WHERE id = ?',
         [hashedPassword, forceReset || false, id]
       );
     } else if (forceReset) {
-      await connection.execute('UPDATE faculty SET force_password_reset = TRUE WHERE id = ?', [id]);
+      await connection.execute(
+        'UPDATE faculty SET force_password_reset = TRUE, token_version = token_version + 1 WHERE id = ?',
+        [id]
+      );
+    } else {
+      await connection.execute(
+        'UPDATE faculty SET token_version = token_version + 1 WHERE id = ?',
+        [id]
+      );
     }
     
     await connection.execute(
@@ -511,13 +527,15 @@ export const promoteUser = async (req: AuthRequest, res: Response) => {
       await connection.rollback();
       return res.status(400).json({ error: 'Invalid role' });
     }
-
     if (!canAssignRole(callerRole, roleResult[0].name)) {
       await connection.rollback();
       return res.status(403).json({ error: 'Insufficient permissions to assign this role' });
     }
     
-    await connection.execute('UPDATE faculty SET role_id = ? WHERE id = ?', [roleResult[0].id, id]);
+    await connection.execute(
+      'UPDATE faculty SET role_id = ?, token_version = token_version + 1 WHERE id = ?',
+      [roleResult[0].id, id]
+    );
     
     await connection.execute(
       `INSERT INTO admin_logs (admin_id, action_type, resource_type, resource_id, before_state, after_state, ip_address)
@@ -561,6 +579,7 @@ export const forceLogout = async (req: AuthRequest, res: Response) => {
       return res.status(403).json({ error: 'Insufficient permissions to log out this user' });
     }
     
+    await connection.execute('UPDATE faculty SET token_version = token_version + 1 WHERE id = ?', [id]);
     await connection.execute('UPDATE auth_tokens SET revoked = TRUE, revoked_at = NOW() WHERE faculty_id = ?', [id]);
     
     await connection.execute(

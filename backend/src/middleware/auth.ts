@@ -16,7 +16,9 @@ export interface AuthStatusCacheEntry {
   active: boolean;
   deleted: boolean;
   approved: boolean;
+  email: string;
   role: string;
+  tokenVersion: number;
   expiresAt: number;
 }
 
@@ -124,36 +126,45 @@ const createAuthenticateMiddleware = (options: { allowPasswordResetToken: boolea
       }
 
       const facultyId = Number(decoded?.id);
-      const cachedStatus = Number.isFinite(facultyId) ? getCachedAuthStatus(facultyId) : null;
+      const tokenVersion = decoded?.tokenVersion;
 
-    let status: { active: boolean; deleted: boolean; approved: boolean; role: string } | null = cachedStatus;
+      if (!Number.isFinite(facultyId)) {
+        console.log('❌ Invalid token subject');
+        return res.status(401).json({ error: 'Invalid token' });
+      }
 
-    if (!status) {
-      const [users]: any = await pool.execute(
-        `SELECT f.id, f.active, f.deleted, f.approved, r.name as role
-         FROM faculty f
-         JOIN roles r ON f.role_id = r.id
-         WHERE f.id = ?`,
-        [decoded.id]
-      );
+      if (typeof tokenVersion !== 'number' || !Number.isInteger(tokenVersion) || tokenVersion < 1) {
+        console.log('❌ Token missing valid tokenVersion');
+        return res.status(401).json({ error: 'Token revoked or expired' });
+      }
+
+      const cachedStatus = getCachedAuthStatus(facultyId);
+
+      let status: Omit<AuthStatusCacheEntry, 'expiresAt'> | null = cachedStatus;
+
+      if (!status) {
+        const [users]: any = await pool.execute(
+          'SELECT f.id, f.email, f.active, f.deleted, f.approved, f.token_version, r.name AS role_name FROM faculty f JOIN roles r ON f.role_id = r.id WHERE f.id = ?',
+          [facultyId]
+        );
 
         if (users.length === 0) {
           console.log('❌ User account inactive, deleted, or not approved');
           return res.status(401).json({ error: 'Account deactivated or removed' });
         }
 
-      status = {
-        active: Boolean(users[0].active),
-        deleted: Boolean(users[0].deleted),
-        approved: Boolean(users[0].approved),
-        role: String(users[0].role || decoded.role || '')
-      };
+        status = {
+          active: Boolean(users[0].active),
+          deleted: Boolean(users[0].deleted),
+          approved: Boolean(users[0].approved),
+          email: users[0].email ?? decoded.email,
+          role: String(users[0].role_name || users[0].role || decoded.role || ''),
+          tokenVersion: Number(users[0].token_version ?? 1)
+        };
 
-        if (Number.isFinite(facultyId)) {
-          setCachedAuthStatus(facultyId, status);
-        }
+        setCachedAuthStatus(facultyId, status);
       }
-      
+
       if (!status.active || status.deleted || !status.approved) {
         console.log('❌ User account inactive, deleted, or not approved');
         return res.status(401).json({ error: 'Account deactivated or removed' });

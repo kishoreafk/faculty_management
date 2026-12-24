@@ -12,6 +12,12 @@ import {
   normalizeRole
 } from '../utils/roleHierarchy.js';
 
+const FACULTY_SAFE_LIST_COLUMNS = `
+  f.id, f.employee_id, f.name, f.email, f.role_id, f.faculty_type_id,
+  f.department, f.designation, f.doj, f.gender, f.experience_years,
+  f.qualification, f.approved, f.active, f.assigned_timetable_file_id, f.created_at
+`;
+
 export const getPendingFaculty = async (req: AuthRequest, res: Response) => {
   try {
     const { limit, offset } = parseLimitOffsetPagination(req.query, 50);

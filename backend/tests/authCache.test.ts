@@ -11,9 +11,11 @@ import {
 } from '../src/middleware/auth.js';
 import { approveFaculty, rejectFaculty } from '../src/controllers/adminController.js';
 import {
+  updateUser,
   updateCredentials,
   deleteUser,
   restoreUser,
+  promoteUser,
   forceLogout,
   bulkDelete,
   approveUser,
@@ -32,12 +34,14 @@ interface FacultyRow {
   name?: string;
   role?: string;
   role_id?: number;
+  role_name?: string;
+  token_version?: number;
 }
 
 const TEST_JWT_SECRET = 'test-auth-status-cache-secret';
 
-const createToken = (payload: { id: number; email: string; role: string }) => {
-  return jwt.sign(payload, TEST_JWT_SECRET, { expiresIn: '1h' });
+const createToken = (payload: { id: number; email: string; role: string; tokenVersion?: number }) => {
+  return jwt.sign({ tokenVersion: 1, ...payload }, TEST_JWT_SECRET, { expiresIn: '1h' });
 };
 
 const createMockResponse = () => {
@@ -86,7 +90,19 @@ describe('Auth middleware status TTL cache & invalidation', () => {
         }
         const id = Number(params?.[0]);
         const row = facultyDb.get(id);
-        return [row ? [{ ...row, role: row.role || 'FACULTY' }] : [], []];
+        return [
+          row
+            ? [
+                {
+                  ...row,
+                  email: row.email ?? `user${id}@nit.edu`,
+                  role_name: row.role_name ?? row.role ?? 'FACULTY',
+                  token_version: row.token_version ?? 1
+                }
+              ]
+            : [],
+          []
+        ];
       }
       return [[], []];
     };
@@ -122,7 +138,7 @@ describe('Auth middleware status TTL cache & invalidation', () => {
           if (!row || !row.active || row.deleted || !row.approved) {
             return [[], []];
           }
-          return [[{ role_name: row.role || 'ADMIN' }], []];
+          return [[{ role_name: row.role_name || row.role || 'ADMIN' }], []];
         }
         if (sql.includes('r.name as role_name') && sql.includes('FROM faculty f')) {
           const row = facultyDb.get(Number(params?.[0]));
@@ -140,7 +156,7 @@ describe('Auth middleware status TTL cache & invalidation', () => {
             name: row.name || 'User',
             department: 'CSE',
             designation: 'Assistant Professor',
-            role_name: row.role || 'FACULTY'
+            role_name: row.role_name || row.role || 'FACULTY'
           }], []];
         }
         if (sql.includes('SELECT email FROM faculty WHERE id = ? FOR UPDATE')) {
@@ -183,6 +199,12 @@ describe('Auth middleware status TTL cache & invalidation', () => {
           const id = Number(params?.[0]);
           const row = facultyDb.get(id);
           if (row) row.deleted = 0;
+        } else if (sql.includes('token_version = token_version + 1')) {
+          const id = Number(params?.[params.length - 1]);
+          const row = facultyDb.get(id);
+          if (row) {
+            row.token_version = (row.token_version ?? 1) + 1;
+          }
         } else if (sql.includes('CALL sp_permanent_delete_user')) {
           const id = Number(params?.[0]);
           facultyDb.delete(id);
@@ -236,7 +258,7 @@ describe('Auth middleware status TTL cache & invalidation', () => {
   });
 
   test('regression: repeated authenticated requests within TTL execute only one SELECT on faculty', async () => {
-    facultyDb.set(101, { id: 101, active: 1, deleted: 0, approved: 1 });
+    facultyDb.set(101, { id: 101, email: 'alice@nit.edu', active: 1, deleted: 0, approved: 1, role_name: 'FACULTY', token_version: 1 });
     const token = createToken({ id: 101, email: 'alice@nit.edu', role: 'FACULTY' });
 
     for (let i = 0; i < 10; i++) {
@@ -392,7 +414,7 @@ describe('Auth middleware status TTL cache & invalidation', () => {
   });
 
   test('admin mutation endpoints immediately evict affected users and revoke access on next request', async () => {
-    const adminUser = { id: 1, email: 'admin@nit.edu', role: 'ADMIN' };
+    const adminUser = { id: 1, email: 'superadmin@nit.edu', role: 'SUPER_ADMIN' };
 
     const testSingleInvalidation = async (
       name: string,
@@ -400,13 +422,15 @@ describe('Auth middleware status TTL cache & invalidation', () => {
       initialRow: FacultyRow,
       handler: (req: AuthRequest, res: any) => Promise<any>,
       reqBody: Record<string, any>,
-      expectNextAuthAllowed: boolean
+      expectNextAuthAllowed: boolean,
+      expectedError = 'Account deactivated or removed'
     ) => {
       clearAuthStatusCache();
       authSelectCount = 0;
-      facultyDb.set(adminUser.id, { id: adminUser.id, active: 1, deleted: 0, approved: 1, role: adminUser.role, role_id: 2 });
-      facultyDb.set(userId, { ...initialRow, role: initialRow.role || 'FACULTY', role_id: initialRow.role_id ?? 4 });
-      const token = createToken({ id: userId, email: `user${userId}@nit.edu`, role: 'FACULTY' });
+      facultyDb.set(adminUser.id, { id: adminUser.id, active: 1, deleted: 0, approved: 1, role: adminUser.role, role_name: adminUser.role, role_id: 1 });
+      const effectiveRole = initialRow.role_name ?? initialRow.role ?? 'FACULTY';
+      facultyDb.set(userId, { ...initialRow, role: effectiveRole, role_name: effectiveRole, role_id: initialRow.role_id ?? 4 });
+      const token = createToken({ id: userId, email: `user${userId}@nit.edu`, role: effectiveRole });
 
       // Warm cache
       await authenticate(createAuthRequest(token), createMockResponse(), () => {});
@@ -439,7 +463,7 @@ describe('Auth middleware status TTL cache & invalidation', () => {
       assert.equal(nextCalled, expectNextAuthAllowed, `${name}: unexpected auth outcome`);
       if (!expectNextAuthAllowed) {
         assert.equal(nextRes.getStatus(), 401);
-        assert.deepEqual(nextRes.getBody(), { error: 'Account deactivated or removed' });
+        assert.deepEqual(nextRes.getBody(), { error: expectedError });
       }
     };
 
@@ -465,10 +489,11 @@ describe('Auth middleware status TTL cache & invalidation', () => {
     await testSingleInvalidation(
       'updateCredentials',
       403,
-      { id: 403, active: 1, deleted: 0, approved: 1 },
+      { id: 403, active: 1, deleted: 0, approved: 1, token_version: 1 },
       updateCredentials,
       { forceReset: true, reason: 'Security reset' },
-      true
+      false,
+      'Session revoked. Please log in again.'
     );
     await testSingleInvalidation(
       'deleteUser',
@@ -489,10 +514,29 @@ describe('Auth middleware status TTL cache & invalidation', () => {
     await testSingleInvalidation(
       'forceLogout',
       406,
-      { id: 406, active: 1, deleted: 0, approved: 1 },
+      { id: 406, active: 1, deleted: 0, approved: 1, token_version: 1 },
       forceLogout,
       {},
-      true
+      false,
+      'Session revoked. Please log in again.'
+    );
+    await testSingleInvalidation(
+      'promoteUser',
+      410,
+      { id: 410, active: 1, deleted: 0, approved: 1, role_id: 2, role_name: 'ADMIN', token_version: 1 },
+      promoteUser,
+      { role: 'FACULTY' },
+      false,
+      'Session revoked. Please log in again.'
+    );
+    await testSingleInvalidation(
+      'updateUser (role changed)',
+      411,
+      { id: 411, active: 1, deleted: 0, approved: 1, role_id: 2, role_name: 'ADMIN', token_version: 1 },
+      updateUser,
+      { department: 'CSE', designation: 'Professor', faculty_type_id: 1, role: 'FACULTY' },
+      false,
+      'Session revoked. Please log in again.'
     );
     await testSingleInvalidation(
       'approveUser',
