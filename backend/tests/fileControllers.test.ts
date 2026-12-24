@@ -70,7 +70,7 @@ describe('Async file controllers and upload limits', () => {
     const app = express();
     app.use(express.json());
 
-    const standardUpload = createUploadMiddleware(5 * 1024 * 1024, tempUploadDir);
+    const standardUpload = createUploadMiddleware(DEFAULT_MAX_UPLOAD_FILE_SIZE, tempUploadDir);
     const smallLimitUpload = createUploadMiddleware(SMALL_LIMIT, tempUploadDir);
 
     app.post('/api/vaultify/upload', fakeAuth, standardUpload.single('file'), uploadFile);
@@ -87,7 +87,10 @@ describe('Async file controllers and upload limits', () => {
       '/api/limited/upload',
       fakeAuth,
       smallLimitUpload.single('file'),
-      (_req, res) => {
+      async (req, res) => {
+        if (req.file?.path) {
+          await fs.promises.unlink(req.file.path).catch(() => {});
+        }
         res.json({ ok: true });
       }
     );
@@ -117,13 +120,14 @@ describe('Async file controllers and upload limits', () => {
     await pool.end();
   });
 
-  it('getMaxUploadFileSize parses env values and falls back to 25 MB default', () => {
+  it('getMaxUploadFileSize parses env values and falls back to 10 MiB default', () => {
+    assert.equal(DEFAULT_MAX_UPLOAD_FILE_SIZE, 10 * 1024 * 1024);
     assert.equal(getMaxUploadFileSize(undefined), DEFAULT_MAX_UPLOAD_FILE_SIZE);
     assert.equal(getMaxUploadFileSize(''), DEFAULT_MAX_UPLOAD_FILE_SIZE);
     assert.equal(getMaxUploadFileSize('not-a-number'), DEFAULT_MAX_UPLOAD_FILE_SIZE);
     assert.equal(getMaxUploadFileSize('-100'), DEFAULT_MAX_UPLOAD_FILE_SIZE);
     assert.equal(getMaxUploadFileSize('0'), DEFAULT_MAX_UPLOAD_FILE_SIZE);
-    assert.equal(getMaxUploadFileSize('10485760'), 10485760);
+    assert.equal(getMaxUploadFileSize('20971520'), 20971520);
   });
 
   it('returns HTTP 413 JSON for oversized uploads and 200 for uploads within limit', async () => {
@@ -410,7 +414,7 @@ describe('Async file controllers and upload limits', () => {
     const form = new FormData();
     form.append('title', 'Will Fail');
     form.append('year', '2026');
-    form.append('file', new Blob(['cleanup test'], { type: 'application/pdf' }), 'fail.pdf');
+    form.append('file', new Blob(['%PDF-1.4\ncleanup test'], { type: 'application/pdf' }), 'fail.pdf');
 
     const res = await fetch(`${baseUrl}/api/timetables/upload`, {
       method: 'POST',

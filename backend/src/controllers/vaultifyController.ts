@@ -26,7 +26,6 @@ const UPLOAD_BASE = path.join(__dirname, '../../uploads/vaultify');
 export const uploadFile = async (req: AuthRequest, res: Response) => {
   const file = req.file;
   let finalPath: string | null = null;
-  let movedToFinal = false;
   let dbInserted = false;
 
   try {
@@ -37,10 +36,11 @@ export const uploadFile = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ error: 'No file uploaded' });
     }
 
+    const validated = await validateUploadedFile(file);
+
     const year = new Date().getFullYear();
     const uuid = crypto.randomUUID();
-    const ext = path.extname(file.originalname);
-    const storedFilename = `${uuid}_v1${ext}`;
+    const storedFilename = `${uuid}_v1${validated.extension}`;
     
     const facultyDir = resolveContainedPath(
       UPLOAD_BASE,
@@ -50,9 +50,11 @@ export const uploadFile = async (req: AuthRequest, res: Response) => {
     finalPath = resolveContainedPath(facultyDir, storedFilename);
     await fs.promises.mkdir(facultyDir, { recursive: true });
     await fs.promises.rename(file.path, finalPath);
-    movedToFinal = true;
 
-    const checksum = await computeFileSha256(finalPath);
+    const [checksum, verifiedMimeType] = await Promise.all([
+      computeFileSha256(finalPath),
+      resolveUploadedMimeType(finalPath, file.mimetype),
+    ]);
     const fileSizeKb = Math.round(file.size / 1024);
 
     const [result] = await pool.execute<ResultSetHeader>(
@@ -60,7 +62,7 @@ export const uploadFile = async (req: AuthRequest, res: Response) => {
        file_size_kb, mime_type, checksum, visibility) 
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [facultyId, category_id || null, title, description || null, storedFilename, 
-       file.originalname, fileSizeKb, file.mimetype, checksum, visibility]
+       file.originalname, fileSizeKb, validated.mimeType, checksum, visibility]
     );
     dbInserted = true;
 
@@ -77,9 +79,10 @@ export const uploadFile = async (req: AuthRequest, res: Response) => {
       message: 'File uploaded successfully' 
     });
   } catch (error: any) {
-    if (file?.path && !movedToFinal) {
+    if (file?.path) {
       await unlinkIfExists(file.path).catch(() => {});
-    } else if (finalPath && movedToFinal && !dbInserted) {
+    }
+    if (finalPath && !dbInserted) {
       await unlinkIfExists(finalPath).catch(() => {});
     }
     if (error instanceof PathContainmentError) {
@@ -191,14 +194,15 @@ export const downloadFile = async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: 'File not found on disk' });
     }
 
+    const downloadMimeType = await resolveDownloadMimeType(filePath, file.mime_type);
+
     await pool.execute(
       `INSERT INTO vault_access_logs (file_id, action, performed_by, ip_address, user_agent) 
        VALUES (?, 'DOWNLOAD', ?, ?, ?)`,
       [id, userId, req.ip, req.get('user-agent')]
     );
 
-    res.setHeader('Content-Type', file.mime_type);
-    res.setHeader('Content-Disposition', `attachment; filename="${file.original_filename}"`);
+    applyDownloadHeaders(res, downloadMimeType, file.original_filename);
     
     streamFileToResponse(filePath, res);
   } catch (error: any) {
@@ -257,8 +261,9 @@ export const previewFile = async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: 'File not found on disk' });
     }
 
-    if (!file.mime_type.includes('pdf') && !file.mime_type.includes('image')) {
-      return res.status(400).json({ error: 'Preview not available for this file type' });
+    const verifiedMimeType = await resolvePreviewMimeType(filePath, file.mime_type);
+    if (!verifiedMimeType) {
+      return res.status(415).json({ error: 'Preview not available for this file type' });
     }
 
     if (userId) {
@@ -269,8 +274,7 @@ export const previewFile = async (req: AuthRequest, res: Response) => {
       );
     }
 
-    res.setHeader('Content-Type', file.mime_type);
-    res.setHeader('Content-Disposition', `inline; filename="${file.original_filename}"`);
+    applyPreviewHeaders(res, verifiedMimeType, file.original_filename);
     
     streamFileToResponse(filePath, res);
   } catch (error: any) {

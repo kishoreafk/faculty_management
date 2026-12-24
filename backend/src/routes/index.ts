@@ -1,6 +1,5 @@
-import { ErrorRequestHandler, Router } from 'express';
-import multer from 'multer';
-import { register, login, getProfile, getFacultyTypes } from '../controllers/authController.js';
+import { Router } from 'express';
+import { register, login, changePassword, getProfile, getFacultyTypes } from '../controllers/authController.js';
 import { getLeaveBalance, applyLeave, getLeaveApplications, updateLeaveStatus, getPendingLeaves, getLeaveHistory, getLeaveEligibility, triggerMonthlyAccrual, triggerYearlyAccrual, triggerCarryForward, getAlternateFaculty, confirmAdjustment, getMyAdjustments, getLeaveDetails, deleteLeaveApplication, updateFacultyLeaveBalance, getFacultyLeaveBalance } from '../controllers/leaveController.js';
 import { getFormDefinition, submitForm, getSubmissions } from '../controllers/formController.js';
 import { getPendingFaculty, approveFaculty, rejectFaculty, getAllFaculty } from '../controllers/adminController.js';
@@ -10,52 +9,23 @@ import { createTimetableEntry, getMyTimetable, updateTimetableEntry, deleteTimet
 import { uploadFile, getMyFiles, downloadFile, previewFile, getCategories, adminGetAllFiles, deleteFile } from '../controllers/vaultifyController.js';
 import { uploadTimetable, getMyTimetables, downloadTimetable, previewTimetable, adminGetAllTimetables, assignTimetable, unassignTimetable, getAssignedTimetable, deleteTimetableFile } from '../controllers/timetableFileController.js';
 import { getAdminLogs, getLogById } from '../controllers/adminLogsController.js';
-import { authenticate, authorize } from '../middleware/auth.js';
+import { authenticate, authenticatePasswordChange, authorize } from '../middleware/auth.js';
+import {
+  DEFAULT_MAX_UPLOAD_FILE_SIZE,
+  createUploadErrorHandler,
+  createUploadMiddleware,
+  getMaxUploadFileSize,
+  uploadErrorHandler,
+} from '../middleware/upload.js';
 import adminUserRoutes from './adminUserRoutes.js';
 
-export const DEFAULT_MAX_UPLOAD_FILE_SIZE = 25 * 1024 * 1024; // 25 MB
-
-export const getMaxUploadFileSize = (envValue = process.env.MAX_UPLOAD_FILE_SIZE_BYTES): number => {
-  if (!envValue) {
-    return DEFAULT_MAX_UPLOAD_FILE_SIZE;
-  }
-  const parsed = Number.parseInt(envValue, 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_MAX_UPLOAD_FILE_SIZE;
+export {
+  DEFAULT_MAX_UPLOAD_FILE_SIZE,
+  createUploadErrorHandler,
+  createUploadMiddleware,
+  getMaxUploadFileSize,
+  uploadErrorHandler,
 };
-
-export const createUploadMiddleware = (
-  maxFileSizeBytes = getMaxUploadFileSize(),
-  dest = 'uploads/temp/'
-) =>
-  multer({
-    dest,
-    limits: {
-      fileSize: maxFileSizeBytes,
-    },
-  });
-
-export const createUploadErrorHandler = (
-  maxFileSizeBytes = getMaxUploadFileSize()
-): ErrorRequestHandler => {
-  return (err, _req, res, next) => {
-    if (err instanceof multer.MulterError) {
-      if (err.code === 'LIMIT_FILE_SIZE') {
-        return res.status(413).json({
-          error: 'File too large',
-          code: err.code,
-          maxFileSizeBytes,
-        });
-      }
-      return res.status(400).json({
-        error: err.message,
-        code: err.code,
-      });
-    }
-    return next(err);
-  };
-};
-
-export const uploadErrorHandler = createUploadErrorHandler();
 
 const upload = createUploadMiddleware();
 
@@ -64,6 +34,7 @@ const router = Router();
 // Auth routes
 router.post('/auth/register', register);
 router.post('/auth/login', login);
+router.post('/auth/change-password', authenticatePasswordChange, changePassword);
 router.get('/auth/profile', authenticate, getProfile);
 router.get('/auth/faculty-types', getFacultyTypes);
 
@@ -110,7 +81,7 @@ router.get('/admin/product-requests', authenticate, authorize('ADMIN', 'SUPER_AD
 router.put('/admin/product-requests/:id/review', authenticate, authorize('ADMIN', 'SUPER_ADMIN'), reviewProductRequest);
 
 // Timetable
-router.post('/timetable', authenticate, createTimetableEntry);
+router.post('/timetable', authenticate, authorize('ADMIN', 'SUPER_ADMIN'), createTimetableEntry);
 router.get('/timetable/my', authenticate, getMyTimetable);
 router.put('/timetable/:id', authenticate, authorize('ADMIN', 'SUPER_ADMIN'), updateTimetableEntry);
 router.delete('/timetable/:id', authenticate, authorize('ADMIN', 'SUPER_ADMIN'), deleteTimetableEntry);
