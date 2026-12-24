@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
 import api from '../utils/api';
 import { formatDateTime } from '../utils/dateFormat';
+import FilterTabs from '../components/FilterTabs';
+import SelectableCard from '../components/SelectableCard';
 
 export default function AdminProductLog() {
   const [processedRequests, setProcessedRequests] = useState<any[]>([]);
@@ -39,49 +40,47 @@ export default function AdminProductLog() {
       <div className="max-w-7xl mx-auto">
         <h1 className="text-3xl font-bold mb-6">Product Request Log</h1>
 
-        <div className="flex gap-2 mb-6">
-          <button
-            onClick={() => setFilter('ALL')}
-            className={`btn ${
-              filter === 'ALL' ? 'btn-primary' : 'bg-white text-gray-700 hover:bg-gray-100'
-            }`}
-          >
-            All ({processedRequests.length})
-          </button>
-          <button
-            onClick={() => setFilter('APPROVED')}
-            className={`btn ${
-              filter === 'APPROVED' ? 'btn-success' : 'bg-white text-gray-700 hover:bg-gray-100'
-            }`}
-          >
-            Approved ({processedRequests.filter(r => r.status === 'APPROVED').length})
-          </button>
-          <button
-            onClick={() => setFilter('REJECTED')}
-            className={`btn ${
-              filter === 'REJECTED' ? 'btn-danger' : 'bg-white text-gray-700 hover:bg-gray-100'
-            }`}
-          >
-            Rejected ({processedRequests.filter(r => r.status === 'REJECTED').length})
-          </button>
-        </div>
+        <FilterTabs
+          ariaLabel="Filter product requests by status"
+          mode="toggle"
+          value={filter}
+          onChange={setFilter}
+          className="flex gap-2 mb-6"
+          options={[
+            {
+              value: 'ALL',
+              label: 'All',
+              count: processedRequests.length,
+              activeClassName: 'btn-primary',
+            },
+            {
+              value: 'APPROVED',
+              label: 'Approved',
+              count: processedRequests.filter(r => r.status === 'APPROVED').length,
+              activeClassName: 'btn-success',
+            },
+            {
+              value: 'REJECTED',
+              label: 'Rejected',
+              count: processedRequests.filter(r => r.status === 'REJECTED').length,
+              activeClassName: 'btn-danger',
+            },
+          ]}
+        />
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="bg-white rounded-lg shadow p-6">
             <h2 className="text-xl font-semibold mb-4">Processed Requests ({filteredRequests.length})</h2>
             
-            <div className="space-y-3 max-h-[calc(100vh-250px)] overflow-y-auto">
+            <div className="space-y-3 max-h-[calc(100vh-250px)] overflow-y-auto p-1">
               {filteredRequests.map((req) => (
-                <motion.div
+                <SelectableCard
                   key={req.id}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  className={`border rounded-lg p-4 cursor-pointer hover:shadow-md transition ${
-                    selectedRequest?.id === req.id ? 'border-blue-500 bg-blue-50' : ''
-                  } ${
+                  selected={selectedRequest?.id === req.id}
+                  onSelect={() => viewDetails(req.id)}
+                  className={
                     req.status === 'APPROVED' ? 'border-l-4 border-l-green-500' : 'border-l-4 border-l-red-500'
-                  }`}
-                  onClick={() => viewDetails(req.id)}
+                  }
                 >
                   <div className="flex justify-between items-start mb-2">
                     <div>
@@ -99,7 +98,7 @@ export default function AdminProductLog() {
                     <p className="text-gray-600">{req.department} | Qty: {req.quantity}</p>
                     <p className="text-xs text-gray-500 mt-2">Reviewed: {formatDateTime(req.reviewed_at)}</p>
                   </div>
-                </motion.div>
+                </SelectableCard>
               ))}
               
               {filteredRequests.length === 0 && (

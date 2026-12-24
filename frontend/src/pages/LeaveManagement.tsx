@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import api from '../utils/api';
 import LeaveApplicationForm from '../components/LeaveApplicationForm';
+import IconButton from '../components/IconButton';
 
 export default function LeaveManagement() {
   const [balances, setBalances] = useState([]);
@@ -226,7 +227,13 @@ export default function LeaveManagement() {
             <div className="bg-white rounded-lg p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
               <div className="flex justify-between items-start mb-4">
                 <h2 className="text-xl font-bold">Leave Application Details</h2>
-                <button onClick={() => setSelectedApp(null)} className="text-gray-500 hover:text-gray-700 text-2xl">&times;</button>
+                <IconButton
+                  onClick={() => setSelectedApp(null)}
+                  className="text-gray-500 hover:text-gray-700 text-2xl"
+                  ariaLabel="Close leave application details"
+                >
+                  <span aria-hidden="true">&times;</span>
+                </IconButton>
               </div>
               
               <div className="space-y-4">

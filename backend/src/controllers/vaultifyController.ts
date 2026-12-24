@@ -6,6 +6,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { buildFullTextSearch } from '../utils/searchQuery.js';
 import {
   computeFileSha256,
   fileExists,
@@ -97,9 +98,15 @@ export const getMyFiles = async (req: AuthRequest, res: Response) => {
     `;
     const params: any[] = [facultyId];
 
-    if (query) {
-      sql += ` AND (vf.title LIKE ? OR vf.description LIKE ?)`;
-      params.push(`%${query}%`, `%${query}%`);
+    const searchPlan = buildFullTextSearch(query);
+    if (searchPlan) {
+      if (searchPlan.mode === 'fulltext') {
+        sql += ` AND MATCH(vf.title, vf.description) AGAINST(? IN BOOLEAN MODE)`;
+        params.push(searchPlan.booleanQuery);
+      } else {
+        sql += ` AND (vf.title LIKE ? OR vf.description LIKE ?)`;
+        params.push(searchPlan.likePattern, searchPlan.likePattern);
+      }
     }
     if (category) {
       sql += ` AND vf.category_id = ?`;
@@ -112,12 +119,13 @@ export const getMyFiles = async (req: AuthRequest, res: Response) => {
 
     sql += ` ORDER BY vf.uploaded_at DESC LIMIT ${pageSizeNum} OFFSET ${offset}`;
 
-    const [files] = await pool.execute<RowDataPacket[]>(sql, params);
-
-    const [countResult] = await pool.execute<RowDataPacket[]>(
-      `SELECT COUNT(*) as total FROM vault_files WHERE faculty_id = ? AND archived = FALSE`,
-      [facultyId]
-    );
+    const [[files], [countResult]] = await Promise.all([
+      pool.execute<RowDataPacket[]>(sql, [...params]),
+      pool.execute<RowDataPacket[]>(
+        `SELECT COUNT(*) as total FROM vault_files WHERE faculty_id = ? AND archived = FALSE`,
+        [facultyId]
+      )
+    ]);
 
     res.json({ 
       files, 
@@ -306,9 +314,11 @@ export const deleteFile = async (req: AuthRequest, res: Response) => {
 export const adminGetAllFiles = async (req: AuthRequest, res: Response) => {
   try {
     const { facultyId, query, page = 1, pageSize = 20 } = req.query;
-    const offset = (Number(page) - 1) * Number(pageSize);
+    const pageNum = Math.max(1, parseInt(page as string, 10) || 1);
+    const pageSizeNum = Math.max(1, parseInt(pageSize as string, 10) || 20);
+    const offset = (pageNum - 1) * pageSizeNum;
 
-    let sql = `
+    const selectClause = `
       SELECT vf.id, vf.title, vf.description, vf.original_filename, vf.file_size_kb, 
              vf.mime_type, vf.uploaded_at, vf.visibility, vf.version,
              f.name as faculty_name, f.department, vc.name as category_name
@@ -317,18 +327,51 @@ export const adminGetAllFiles = async (req: AuthRequest, res: Response) => {
       LEFT JOIN vault_categories vc ON vf.category_id = vc.id
       WHERE vf.archived = FALSE
     `;
-    const params: any[] = [];
+    const baseFilter = facultyId ? ` AND vf.faculty_id = ?` : '';
+    const baseParams: any[] = facultyId ? [facultyId] : [];
+    const searchPlan = buildFullTextSearch(query);
 
-    if (facultyId) {
-      sql += ` AND vf.faculty_id = ?`;
-      params.push(facultyId);
-    }
-    if (query) {
-      sql += ` AND (vf.title LIKE ? OR vf.description LIKE ? OR f.name LIKE ?)`;
-      params.push(`%${query}%`, `%${query}%`, `%${query}%`);
-    }
+    let sql: string;
+    let params: any[];
 
-    sql += ` ORDER BY vf.uploaded_at DESC LIMIT ${Number(pageSize)} OFFSET ${offset}`;
+    if (searchPlan?.mode === 'fulltext') {
+      sql = `
+        (
+          ${selectClause}${baseFilter}
+          AND MATCH(vf.title, vf.description) AGAINST(? IN BOOLEAN MODE)
+        )
+        UNION
+        (
+          ${selectClause}${baseFilter}
+          AND f.name LIKE ?
+        )
+        ORDER BY uploaded_at DESC LIMIT ${pageSizeNum} OFFSET ${offset}
+      `;
+      params = [
+        ...baseParams,
+        searchPlan.booleanQuery,
+        ...baseParams,
+        searchPlan.likePattern
+      ];
+    } else if (searchPlan?.mode === 'like') {
+      sql = `
+        ${selectClause}${baseFilter}
+        AND (vf.title LIKE ? OR vf.description LIKE ? OR f.name LIKE ?)
+        ORDER BY vf.uploaded_at DESC LIMIT ${pageSizeNum} OFFSET ${offset}
+      `;
+      params = [
+        ...baseParams,
+        searchPlan.likePattern,
+        searchPlan.likePattern,
+        searchPlan.likePattern
+      ];
+    } else {
+      sql = `
+        ${selectClause}${baseFilter}
+        ORDER BY vf.uploaded_at DESC LIMIT ${pageSizeNum} OFFSET ${offset}
+      `;
+      params = [...baseParams];
+    }
 
     const [files] = await pool.execute<RowDataPacket[]>(sql, params);
 

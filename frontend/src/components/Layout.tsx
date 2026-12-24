@@ -4,18 +4,24 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Calendar, Package, FileText, LogOut, Menu, LayoutDashboard, Users, ClipboardList, FolderLock, Clock, Settings, User, Bell, ChevronDown, UserPlus } from 'lucide-react';
 import api from '../utils/api';
 import { formatDateTime } from '../utils/dateFormat';
+import IconButton from './IconButton';
+import { useNotifications } from '../hooks/useNotifications';
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<any>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [notificationCount, setNotificationCount] = useState(0);
-  const [notifications, setNotifications] = useState<any[]>([]);
   const [notificationOpen, setNotificationOpen] = useState(false);
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
   const profileDropdownRef = useRef<HTMLDivElement>(null);
   const notificationRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
   const navigate = useNavigate();
+
+  const { notificationCount, notifications } = useNotifications({
+    role: profile?.role_name,
+    isOpen: notificationOpen,
+    pathname: location.pathname,
+  });
 
   useEffect(() => {
     // Set initial sidebar state based on screen size
@@ -34,47 +40,22 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    api.get('/auth/profile').then((res) => setProfile(res.data));
-  }, []);
+    let active = true;
+    api
+      .get('/auth/profile')
+      .then((res) => {
+        if (active) {
+          setProfile(res.data);
+        }
+      })
+      .catch(() => {
+        // Handled by api interceptor / auth state
+      });
 
-  useEffect(() => {
-    const fetchNotifications = () => {
-      api.get('/dashboard/notifications').then((res) => setNotificationCount(res.data.total));
-      api.get('/dashboard/notifications/list').then((res) => setNotifications(res.data.notifications || []));
-    };
-    
-    fetchNotifications();
-    const interval = setInterval(fetchNotifications, 5000);
-    
-    const handleNotificationUpdate = () => {
-      fetchNotifications();
-    };
-    
-    const handleVisibilityChange = () => {
-      if (!document.hidden) {
-        fetchNotifications();
-      }
-    };
-    
-    window.addEventListener('notificationUpdate', handleNotificationUpdate);
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    window.addEventListener('focus', fetchNotifications);
-    
     return () => {
-      clearInterval(interval);
-      window.removeEventListener('notificationUpdate', handleNotificationUpdate);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      window.removeEventListener('focus', fetchNotifications);
+      active = false;
     };
   }, []);
-
-  useEffect(() => {
-    const fetchNotifications = () => {
-      api.get('/dashboard/notifications').then((res) => setNotificationCount(res.data.total));
-      api.get('/dashboard/notifications/list').then((res) => setNotifications(res.data.notifications || []));
-    };
-    fetchNotifications();
-  }, [location.pathname]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -139,6 +120,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   const visibleModules = modules.filter(m => m.roles.includes(profile?.role_name));
 
   const handleLogout = () => {
+    setNotificationOpen(false);
+    setProfileDropdownOpen(false);
+    setProfile(null);
     localStorage.removeItem('accessToken');
     localStorage.removeItem('refreshToken');
     navigate('/login');
@@ -246,13 +230,14 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       <div className="flex-1 flex flex-col min-w-0">
         <header className="bg-white shadow-md px-6 py-4 flex items-center justify-between sticky top-0 z-10 border-b border-gray-200">
           <div className="flex items-center gap-4">
-            <button
+            <IconButton
               onClick={() => setSidebarOpen(!sidebarOpen)}
               className="btn btn-ghost p-2 text-secondary-600 hover:text-secondary-900 lg:hidden"
-              aria-label="Toggle menu"
+              ariaLabel="Toggle menu"
+              aria-expanded={sidebarOpen}
             >
-              <Menu className="w-6 h-6" />
-            </button>
+              <Menu className="w-6 h-6" aria-hidden="true" />
+            </IconButton>
             <div>
               <h2 className="text-xl font-semibold text-secondary-900">
                 {modules.find(m => m.path === location.pathname)?.name || 'Dashboard'}
@@ -263,21 +248,33 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
           <div className="flex items-center gap-3">
             <div className="relative" ref={notificationRef}>
-              <button
+              <IconButton
                 onClick={() => setNotificationOpen(!notificationOpen)}
                 className="btn btn-ghost p-2 relative"
+                ariaLabel={
+                  notificationCount > 0
+                    ? `Notifications (${notificationCount} pending)`
+                    : 'Notifications'
+                }
+                aria-expanded={notificationOpen}
+                aria-haspopup="true"
+                aria-controls="header-notifications-panel"
               >
-                <Bell className="w-5 h-5 text-secondary-600" />
+                <Bell className="w-5 h-5 text-secondary-600" aria-hidden="true" />
                 {notificationCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[20px] h-5 bg-danger-600 text-white text-xs font-semibold rounded-full flex items-center justify-center px-1.5">
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-1 -right-1 min-w-[20px] h-5 bg-danger-600 text-white text-xs font-semibold rounded-full flex items-center justify-center px-1.5"
+                  >
                     {notificationCount > 99 ? '99+' : notificationCount}
                   </span>
                 )}
-              </button>
+              </IconButton>
               
               <AnimatePresence>
                 {notificationOpen && (
                   <motion.div
+                    id="header-notifications-panel"
                     initial={{ opacity: 0, y: -10 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -10 }}
@@ -357,19 +354,24 @@ export default function Layout({ children }: { children: React.ReactNode }) {
               </AnimatePresence>
             </div>
             <div className="relative" ref={profileDropdownRef}>
-              <button
+              <IconButton
                 onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
                 className="flex items-center gap-2 btn btn-ghost p-2 hover:bg-secondary-100 rounded-lg"
+                ariaLabel="User profile menu"
+                aria-expanded={profileDropdownOpen}
+                aria-haspopup="true"
+                aria-controls="header-profile-menu"
               >
                 <div className="w-8 h-8 bg-primary-100 rounded-full flex items-center justify-center">
-                  <User className="w-4 h-4 text-primary-600" />
+                  <User className="w-4 h-4 text-primary-600" aria-hidden="true" />
                 </div>
-                <ChevronDown className="w-4 h-4 text-secondary-600" />
-              </button>
+                <ChevronDown className="w-4 h-4 text-secondary-600" aria-hidden="true" />
+              </IconButton>
               
               <AnimatePresence>
                 {profileDropdownOpen && (
                   <motion.div
+                    id="header-profile-menu"
                     initial={{ opacity: 0, y: -10 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -10 }}

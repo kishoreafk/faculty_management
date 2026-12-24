@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import api from '../utils/api';
+import IconButton from './IconButton';
 
 interface LeaveFormProps {
   onSuccess: () => void;
@@ -199,9 +200,13 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
 
           {adjustments.map((adj, index) => (
             <div key={index} className="bg-gray-50 p-4 rounded-lg mb-4 relative">
-              <button type="button" onClick={() => removeAdjustment(index)} className="absolute top-2 right-2 text-red-600 hover:text-red-800 font-bold">
-                ✕
-              </button>
+              <IconButton
+                onClick={() => removeAdjustment(index)}
+                className="absolute top-2 right-2 text-red-600 hover:text-red-800 font-bold"
+                ariaLabel={`Remove adjustment ${index + 1}`}
+              >
+                <span aria-hidden="true">✕</span>
+              </IconButton>
               
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
