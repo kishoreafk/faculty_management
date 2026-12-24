@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import api from '../utils/api';
 import { FormField, FormSelect } from '../components/form';
 
@@ -27,8 +27,9 @@ export default function AdminTimetableAssignment() {
   const [faculty, setFaculty] = useState<Faculty[]>([]);
   const [loading, setLoading] = useState(false);
   const [selectedFaculty, setSelectedFaculty] = useState('');
-  const [selectedFacultyByFile, setSelectedFacultyByFile] = useState<Record<number, string>>({});
+  const [selectedAssignFacultyId, setSelectedAssignFacultyId] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [activeAssignFileId, setActiveAssignFileId] = useState<number | null>(null);
 
   useEffect(() => {
     fetchFiles();
@@ -62,7 +63,8 @@ export default function AdminTimetableAssignment() {
     try {
       await api.post('/admin/timetables/assign', { fileId, facultyId });
       alert('Timetable assigned successfully');
-      setSelectedFacultyByFile(prev => ({ ...prev, [fileId]: '' }));
+      setActiveAssignFileId(null);
+      setSelectedAssignFacultyId('');
       fetchFiles();
       fetchFaculty();
     } catch (error: any) {
@@ -87,13 +89,34 @@ export default function AdminTimetableAssignment() {
     window.open(`${api.defaults.baseURL}/timetables/${id}/preview`, '_blank');
   };
 
-  const filteredFiles = files.filter(file => 
-    (!selectedFaculty || file.faculty_id.toString() === selectedFaculty) &&
-    (!searchQuery || 
-      file.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      file.faculty_name.toLowerCase().includes(searchQuery.toLowerCase())
-    )
-  );
+  const fileById = useMemo(() => {
+    const map = new Map<number, TimetableFile>();
+    for (const file of files) {
+      map.set(file.id, file);
+    }
+    return map;
+  }, [files]);
+
+  const filteredFiles = useMemo(() => {
+    const normalizedQuery = searchQuery.toLowerCase();
+    return files.filter(
+      (file) =>
+        (!selectedFaculty || file.faculty_id.toString() === selectedFaculty) &&
+        (!normalizedQuery ||
+          file.title.toLowerCase().includes(normalizedQuery) ||
+          file.faculty_name.toLowerCase().includes(normalizedQuery))
+    );
+  }, [files, selectedFaculty, searchQuery]);
+
+  useEffect(() => {
+    if (
+      activeAssignFileId !== null &&
+      !filteredFiles.some((file) => file.id === activeAssignFileId)
+    ) {
+      setActiveAssignFileId(null);
+      setSelectedAssignFacultyId('');
+    }
+  }, [activeAssignFileId, filteredFiles]);
 
   return (
     <div className="max-w-7xl mx-auto p-6">
@@ -113,7 +136,10 @@ export default function AdminTimetableAssignment() {
               </thead>
               <tbody className="divide-y">
                 {faculty.map(fac => {
-                  const assignedFile = files.find(f => f.id === fac.assigned_timetable_file_id);
+                  const assignedFile =
+                    fac.assigned_timetable_file_id !== null
+                      ? fileById.get(fac.assigned_timetable_file_id)
+                      : undefined;
                   return (
                     <tr key={fac.id} className="hover:bg-gray-50">
                       <td className="px-4 py-3">{fac.name}</td>
@@ -217,7 +243,7 @@ export default function AdminTimetableAssignment() {
                         )}
                       </td>
                       <td className="px-4 py-3 text-sm">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
                             onClick={() => handlePreview(file.id)}

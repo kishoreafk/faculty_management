@@ -2,62 +2,103 @@ import { Response } from 'express';
 import { pool } from '../config/database.js';
 import { AuthRequest, invalidateAuthStatusCache } from '../middleware/auth.js';
 import bcrypt from 'bcrypt';
+import { buildContainsLikePattern, buildPrefixLikePattern } from '../utils/searchQuery.js';
 
 export const getAllUsers = async (req: AuthRequest, res: Response) => {
   try {
     console.log('📥 getAllUsers called with query:', req.query);
     const { query = '', status = 'active', role = '', page = '1', pageSize = '25', department = '' } = req.query;
-    const offset = (Number(page) - 1) * Number(pageSize);
-    
-    let whereClause = 'WHERE 1=1';
-    const params: any[] = [];
-    
-    if (status === 'active') whereClause += ' AND f.deleted = FALSE AND f.active = TRUE';
-    else if (status === 'deleted') whereClause += ' AND f.deleted = TRUE';
-    else if (status === 'inactive') whereClause += ' AND f.active = FALSE AND f.deleted = FALSE';
-    
-    if (query) {
-      whereClause += ' AND (f.name LIKE ? OR f.email LIKE ? OR f.employee_id LIKE ?)';
-      params.push(`%${query}%`, `%${query}%`, `%${query}%`);
-    }
-    
+
+    let baseWhereClause = 'WHERE 1=1';
+    const baseParams: any[] = [];
+
+    if (status === 'active') baseWhereClause += ' AND f.deleted = FALSE AND f.active = TRUE';
+    else if (status === 'deleted') baseWhereClause += ' AND f.deleted = TRUE';
+    else if (status === 'inactive') baseWhereClause += ' AND f.active = FALSE AND f.deleted = FALSE';
+
     if (role) {
-      whereClause += ' AND r.name = ?';
-      params.push(role);
+      baseWhereClause += ' AND r.name = ?';
+      baseParams.push(role);
     }
-    
+
     if (department) {
-      whereClause += ' AND f.department = ?';
-      params.push(department);
+      baseWhereClause += ' AND f.department = ?';
+      baseParams.push(department);
     }
-    
-    const countQuery = `SELECT COUNT(*) as total FROM faculty f JOIN roles r ON f.role_id = r.id ${whereClause}`;
-    const limit = parseInt(pageSize as string, 10);
-    const offsetInt = parseInt(page as string, 10) > 0 ? (parseInt(page as string, 10) - 1) * limit : 0;
-    
-    const mainQuery = `SELECT f.*, r.name as role_name, ft.name as faculty_type_name,
+    const prefixPattern = buildPrefixLikePattern(query);
+    const nameContainsPattern = buildContainsLikePattern(query);
+
+    const limit = Math.max(1, parseInt(pageSize as string, 10) || 25);
+    const pageNum = Math.max(1, parseInt(page as string, 10) || 1);
+    const offsetInt = (pageNum - 1) * limit;
+
+    let countQuery: string;
+    let countParams: any[];
+    let mainQuery: string;
+    let mainParams: any[];
+
+    if (prefixPattern && nameContainsPattern) {
+      const matchedIdsSubquery = `
+        SELECT f.id
+        FROM faculty f
+        JOIN roles r ON f.role_id = r.id
+        ${baseWhereClause} AND (f.email LIKE ? OR f.employee_id LIKE ?)
+        UNION
+        SELECT f.id
+        FROM faculty f
+        JOIN roles r ON f.role_id = r.id
+        ${baseWhereClause} AND f.name LIKE ?
+      `;
+      const unionParams = [
+        ...baseParams,
+        prefixPattern,
+        prefixPattern,
+        ...baseParams,
+        nameContainsPattern
+      ];
+
+      countQuery = `SELECT COUNT(*) as total FROM (${matchedIdsSubquery}) matched_users`;
+      countParams = unionParams;
+
+      mainQuery = `SELECT f.*, r.name as role_name, ft.name as faculty_type_name,
+        (SELECT COUNT(*) FROM leave_applications la WHERE la.faculty_id = f.id AND la.status = 'PENDING') as pending_leave_count,
+        (SELECT COUNT(*) FROM product_requests pr WHERE pr.faculty_id = f.id AND pr.status = 'PENDING') as pending_product_count
+       FROM (${matchedIdsSubquery}) matched
+       JOIN faculty f ON f.id = matched.id
+       JOIN roles r ON f.role_id = r.id
+       JOIN faculty_types ft ON f.faculty_type_id = ft.id
+       ORDER BY f.approved ASC, f.name
+       LIMIT ${limit} OFFSET ${offsetInt}`;
+      mainParams = unionParams;
+    } else {
+      countQuery = `SELECT COUNT(*) as total FROM faculty f JOIN roles r ON f.role_id = r.id ${baseWhereClause}`;
+      countParams = baseParams;
+
+      mainQuery = `SELECT f.*, r.name as role_name, ft.name as faculty_type_name,
         (SELECT COUNT(*) FROM leave_applications la WHERE la.faculty_id = f.id AND la.status = 'PENDING') as pending_leave_count,
         (SELECT COUNT(*) FROM product_requests pr WHERE pr.faculty_id = f.id AND pr.status = 'PENDING') as pending_product_count
        FROM faculty f
        JOIN roles r ON f.role_id = r.id
        JOIN faculty_types ft ON f.faculty_type_id = ft.id
-       ${whereClause}
+       ${baseWhereClause}
        ORDER BY f.approved ASC, f.name
        LIMIT ${limit} OFFSET ${offsetInt}`;
-    
+      mainParams = baseParams;
+    }
+
     console.log('🔍 Count query:', countQuery);
-    console.log('🔍 Params:', params);
+    console.log('🔍 Params:', countParams);
     console.log('🔍 Main query:', mainQuery);
-    console.log('🔍 Main params:', params);
-    
+    console.log('🔍 Main params:', mainParams);
+
     const [[countResult], [rows]]: any = await Promise.all([
-      pool.execute(countQuery, [...params]),
-      pool.execute(mainQuery, [...params])
+      pool.execute(countQuery, [...countParams]),
+      pool.execute(mainQuery, [...mainParams])
     ]);
-    
+
     console.log('✅ Count result:', countResult[0].total);
     console.log('✅ Rows fetched:', Array.isArray(rows) ? rows.length : 0);
-    
+
     res.json({
       total: countResult[0].total,
       page: Number(page),
