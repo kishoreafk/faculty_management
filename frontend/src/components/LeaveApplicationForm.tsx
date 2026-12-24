@@ -131,7 +131,7 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
           {...register('leave_type_id')}
           label="Leave Type *"
           labelClassName="block text-sm font-medium mb-1"
-          className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+          className="form-input px-4"
           required
           helperText={
             selectedBalance && (
@@ -153,7 +153,7 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
           {...register('leave_category')}
           label="Leave Category"
           labelClassName="block text-sm font-medium mb-1"
-          className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+          className="form-input px-4"
         >
           <option value="FULL_DAY">Full Day</option>
           <option value="HALF_DAY">Half Day</option>
@@ -166,7 +166,7 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
           type="date"
           min={new Date().toISOString().split('T')[0]}
           labelClassName="block text-sm font-medium mb-1"
-          className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+          className="form-input px-4"
           required
         />
 
@@ -176,7 +176,7 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
           type="date"
           min={startDate || new Date().toISOString().split('T')[0]}
           labelClassName="block text-sm font-medium mb-1"
-          className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+          className="form-input px-4"
           required
         />
 
@@ -186,7 +186,7 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
           type="number"
           step="0.5"
           labelClassName="block text-sm font-medium mb-1"
-          className="w-full px-4 py-2 border rounded-lg bg-gray-50"
+          className="form-input px-4 bg-gray-50"
           readOnly
         />
 
@@ -196,7 +196,7 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
           type="text"
           placeholder="Phone/Email"
           labelClassName="block text-sm font-medium mb-1"
-          className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+          className="form-input px-4"
         />
       </div>
 
@@ -205,7 +205,7 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
         label="Reason for Leave *"
         rows={3}
         labelClassName="block text-sm font-medium mb-1"
-        className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+        className="form-input px-4"
         placeholder="Provide detailed justification"
         required
       />
@@ -223,7 +223,7 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
         label="Additional Remarks"
         rows={2}
         labelClassName="block text-sm font-medium mb-1"
-        className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+        className="form-input px-4"
         placeholder="Optional notes"
       />
 
@@ -232,7 +232,7 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
         <div className="border-t pt-6">
           <div className="flex justify-between items-center mb-4">
             <h3 className="font-semibold text-lg">Alternate Faculty Assignment *</h3>
-            <button type="button" onClick={addAdjustment} className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm">
+            <button type="button" onClick={addAdjustment} className="btn btn-success text-sm">
               + Add Adjustment
             </button>
           </div>
@@ -252,7 +252,7 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
                 aria-label={`Remove Alternate Faculty Assignment ${index + 1}`}
                 className="absolute top-2 right-2 text-red-600 hover:text-red-800 font-bold"
               >
-                ✕
+                <span aria-hidden="true">✕</span>
               </button>
 
               <div className="clear-both grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -264,7 +264,7 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
                   min={startDate}
                   max={endDate}
                   labelClassName="block text-sm font-medium mb-1"
-                  className="w-full px-3 py-2 border rounded-lg"
+                  className="form-input"
                   required
                 />
 
@@ -275,7 +275,7 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
                   onChange={(e) => updateAdjustment(index, 'period', e.target.value)}
                   placeholder="e.g., 10:00-11:00"
                   labelClassName="block text-sm font-medium mb-1"
-                  className="w-full px-3 py-2 border rounded-lg"
+                  className="form-input"
                   required
                 />
 
@@ -286,7 +286,7 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
                   onChange={(e) => updateAdjustment(index, 'subject', e.target.value)}
                   placeholder="e.g., CS-301"
                   labelClassName="block text-sm font-medium mb-1"
-                  className="w-full px-3 py-2 border rounded-lg"
+                  className="form-input"
                   required
                 />
 
@@ -297,7 +297,7 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
                   onChange={(e) => updateAdjustment(index, 'class_section', e.target.value)}
                   placeholder="e.g., CSE - III Year A"
                   labelClassName="block text-sm font-medium mb-1"
-                  className="w-full px-3 py-2 border rounded-lg"
+                  className="form-input"
                   required
                 />
 
@@ -308,7 +308,7 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
                   onChange={(e) => updateAdjustment(index, 'room_no', e.target.value)}
                   placeholder="e.g., Lab-201"
                   labelClassName="block text-sm font-medium mb-1"
-                  className="w-full px-3 py-2 border rounded-lg"
+                  className="form-input"
                 />
 
                 <FormSelect
@@ -316,7 +316,7 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
                   value={adj.alternate_faculty_id}
                   onChange={(e) => updateAdjustment(index, 'alternate_faculty_id', e.target.value)}
                   labelClassName="block text-sm font-medium mb-1"
-                  className="w-full px-3 py-2 border rounded-lg"
+                  className="form-input"
                   required
                 >
                   <option value="">Select Faculty</option>
@@ -333,7 +333,7 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
                   placeholder="Additional notes"
                   containerClassName="md:col-span-3"
                   labelClassName="block text-sm font-medium mb-1"
-                  className="w-full px-3 py-2 border rounded-lg"
+                  className="form-input"
                 />
               </div>
             </fieldset>
@@ -350,7 +350,7 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
         required
       />
 
-      <button type="submit" disabled={loading} className="w-full bg-blue-600 text-white py-3 rounded-lg hover:bg-blue-700 transition font-medium disabled:bg-gray-400">
+      <button type="submit" disabled={loading} className="btn btn-primary w-full py-3">
         {loading ? 'Submitting...' : 'Submit Leave Application'}
       </button>
     </form>

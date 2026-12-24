@@ -180,19 +180,19 @@ export default function AdminUserDetail() {
             <div className="space-y-2">
               <button
                 onClick={() => setShowPasswordModal(true)}
-                className="w-full px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
+                className="btn btn-primary w-full"
               >
                 Change Password
               </button>
               <button
                 onClick={handlePromote}
-                className="w-full px-4 py-2 bg-purple-600 text-white rounded hover:bg-purple-700"
+                className="w-full px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700"
               >
                 Change Role
               </button>
               <button
                 onClick={handleForceLogout}
-                className="w-full px-4 py-2 bg-orange-600 text-white rounded hover:bg-orange-700"
+                className="btn btn-warning w-full"
               >
                 Force Logout
               </button>
@@ -220,7 +220,7 @@ export default function AdminUserDetail() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               containerClassName="mb-4"
-              className="w-full px-4 py-2 border rounded"
+              className="form-input px-4"
             />
             <FormCheckbox
               label="Force password reset on next login"
@@ -233,13 +233,13 @@ export default function AdminUserDetail() {
             <div className="flex gap-2">
               <button
                 onClick={handleChangePassword}
-                className="flex-1 px-4 py-2 bg-blue-600 text-white rounded"
+                className="btn btn-primary flex-1"
               >
                 Update
               </button>
               <button
                 onClick={() => setShowPasswordModal(false)}
-                className="flex-1 px-4 py-2 bg-gray-300 rounded"
+                className="btn btn-secondary flex-1"
               >
                 Cancel
               </button>

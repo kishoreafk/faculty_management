@@ -268,7 +268,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                 {notificationCount > 0 && (
                   <span
                     aria-hidden="true"
-                    className="absolute -top-1 -right-1 min-w-[20px] h-5 bg-danger-500 text-white text-xs font-semibold rounded-full flex items-center justify-center px-1.5"
+                    className="absolute -top-1 -right-1 min-w-[20px] h-5 bg-danger-600 text-white text-xs font-semibold rounded-full flex items-center justify-center px-1.5"
                   >
                     {notificationCount > 99 ? '99+' : notificationCount}
                   </span>
@@ -311,7 +311,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                                 )}
                                 {notif.type === 'LEAVE' && (
                                   <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center">
-                                    <Calendar className="w-4 h-4 text-green-600" />
+                                    <Calendar className="w-4 h-4 text-status-success" />
                                   </div>
                                 )}
                                 {notif.type === 'PRODUCT' && (

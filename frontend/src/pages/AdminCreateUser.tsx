@@ -59,7 +59,7 @@ export default function AdminCreateUser() {
           onChange={handleChange}
           required
           labelClassName="block text-sm font-medium mb-1"
-          className="w-full px-4 py-2 border rounded"
+          className="form-input px-4"
         />
 
         <FormField
@@ -70,7 +70,7 @@ export default function AdminCreateUser() {
           onChange={handleChange}
           required
           labelClassName="block text-sm font-medium mb-1"
-          className="w-full px-4 py-2 border rounded"
+          className="form-input px-4"
         />
 
         <FormField
@@ -81,7 +81,7 @@ export default function AdminCreateUser() {
           onChange={handleChange}
           required
           labelClassName="block text-sm font-medium mb-1"
-          className="w-full px-4 py-2 border rounded"
+          className="form-input px-4"
         />
 
         <FormField
@@ -92,7 +92,7 @@ export default function AdminCreateUser() {
           onChange={handleChange}
           required
           labelClassName="block text-sm font-medium mb-1"
-          className="w-full px-4 py-2 border rounded"
+          className="form-input px-4"
         />
 
         <FormField
@@ -103,7 +103,7 @@ export default function AdminCreateUser() {
           onChange={handleChange}
           required
           labelClassName="block text-sm font-medium mb-1"
-          className="w-full px-4 py-2 border rounded"
+          className="form-input px-4"
         />
 
         <FormField
@@ -114,7 +114,7 @@ export default function AdminCreateUser() {
           onChange={handleChange}
           required
           labelClassName="block text-sm font-medium mb-1"
-          className="w-full px-4 py-2 border rounded"
+          className="form-input px-4"
         />
 
         <FormField
@@ -125,7 +125,7 @@ export default function AdminCreateUser() {
           onChange={handleChange}
           required
           labelClassName="block text-sm font-medium mb-1"
-          className="w-full px-4 py-2 border rounded"
+          className="form-input px-4"
         />
 
         <FormSelect
@@ -135,7 +135,7 @@ export default function AdminCreateUser() {
           onChange={handleChange}
           required
           labelClassName="block text-sm font-medium mb-1"
-          className="w-full px-4 py-2 border rounded"
+          className="form-input px-4"
         >
           <option value="">Select Faculty Type</option>
           {facultyTypes.map((type) => (
@@ -151,7 +151,7 @@ export default function AdminCreateUser() {
           value={formData.role}
           onChange={handleChange}
           labelClassName="block text-sm font-medium mb-1"
-          className="w-full px-4 py-2 border rounded"
+          className="form-input px-4"
         >
           <option value="FACULTY">Faculty</option>
           <option value="HOD">HOD</option>
@@ -161,14 +161,14 @@ export default function AdminCreateUser() {
         <div className="flex gap-4 pt-4">
           <button
             type="submit"
-            className="flex-1 px-6 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
+            className="btn btn-primary flex-1 px-6"
           >
             Create User
           </button>
           <button
             type="button"
             onClick={() => navigate('/admin/users')}
-            className="flex-1 px-6 py-2 bg-gray-300 rounded hover:bg-gray-400"
+            className="btn btn-secondary flex-1 px-6"
           >
             Cancel
           </button>

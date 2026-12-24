@@ -135,11 +135,11 @@ export default function AdminTimetableAssignment() {
                       <td className="px-4 py-3">
                         {assignedFile ? (
                           <div>
-                            <div className="font-medium text-green-600">{assignedFile.title}</div>
+                            <div className="font-medium text-status-success">{assignedFile.title}</div>
                             <div className="text-sm text-gray-500">{assignedFile.original_filename}</div>
                           </div>
                         ) : (
-                          <span className="text-gray-400">Not assigned</span>
+                          <span className="text-muted-aa">Not assigned</span>
                         )}
                       </td>
                       <td className="px-4 py-3">
@@ -151,7 +151,7 @@ export default function AdminTimetableAssignment() {
                             Unassign
                           </button>
                         ) : (
-                          <span className="text-gray-400 text-sm">-</span>
+                          <span className="text-muted-aa text-sm">-</span>
                         )}
                       </td>
                     </tr>
@@ -174,14 +174,14 @@ export default function AdminTimetableAssignment() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 containerClassName="flex-1"
-                className="w-full border rounded px-3 py-2"
+                className="form-input"
               />
               <FormSelect
                 label="Filter by faculty"
                 hideLabel
                 value={selectedFaculty}
                 onChange={(e) => setSelectedFaculty(e.target.value)}
-                className="border rounded px-3 py-2"
+                className="form-input w-auto"
               >
                 <option value="">All Faculty</option>
                 {faculty.map(fac => (
@@ -250,7 +250,7 @@ export default function AdminTimetableAssignment() {
                                 [file.id]: value,
                               }));
                             }}
-                            className="text-sm border rounded px-2 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1"
+                            className="form-input w-auto text-sm px-2 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1"
                           >
                             <option value="">Assign to...</option>
                             {faculty.map(fac => (

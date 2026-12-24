@@ -101,7 +101,7 @@ export default function LeaveManagement() {
         </div>
 
         <div className="mb-6">
-          <button onClick={() => setShowForm(!showForm)} className="bg-blue-600 text-white px-6 py-3 rounded-lg hover:bg-blue-700 transition font-medium">
+          <button onClick={() => setShowForm(!showForm)} className="btn btn-primary px-6 py-3">
             {showForm ? 'Cancel' : '+ Apply for Leave'}
           </button>
         </div>
@@ -134,10 +134,10 @@ export default function LeaveManagement() {
                     {adj.room_no && <div><span className="text-gray-600">Room:</span> {adj.room_no}</div>}
                   </div>
                   <div className="flex gap-2 mt-4">
-                    <button onClick={() => confirmAdjustment(adj.id, 'CONFIRMED')} className="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 text-sm">
+                    <button onClick={() => confirmAdjustment(adj.id, 'CONFIRMED')} className="btn btn-success text-sm">
                       Confirm
                     </button>
-                    <button onClick={() => confirmAdjustment(adj.id, 'DECLINED')} className="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700 text-sm">
+                    <button onClick={() => confirmAdjustment(adj.id, 'DECLINED')} className="btn btn-danger text-sm">
                       Decline
                     </button>
                   </div>
@@ -168,7 +168,7 @@ export default function LeaveManagement() {
                     {app.status === 'PENDING' && (
                       <button
                         onClick={() => deleteApplication(app.id)}
-                        className="px-3 py-1 bg-red-600 text-white rounded text-sm hover:bg-red-700"
+                        className="btn btn-danger px-3 py-1 text-sm"
                       >
                         Delete
                       </button>
