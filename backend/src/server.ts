@@ -1,6 +1,8 @@
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import { testConnection, pool } from './config/database.js';
 import routes, { uploadErrorHandler } from './routes/index.js';
 import { initializeCronJobs } from './utils/cronJobs.js';
@@ -9,30 +11,35 @@ import { verifyTables } from './utils/verifyTables.js';
 
 dotenv.config();
 
-const app = express();
 const PORT = process.env.PORT || 5000;
 
-app.use(cors());
-app.use(express.json());
-app.use('/uploads', express.static('uploads'));
+export const createApp = () => {
+  const app = express();
 
-// Request logging middleware
-app.use((req, res, next) => {
-  console.log(`📨 ${req.method} ${req.path}`);
-  next();
-});
+  app.use(cors());
+  app.use(express.json());
 
-app.use('/api', routes);
-app.use(uploadErrorHandler);
+  // Request logging middleware
+  app.use((req, res, next) => {
+    console.log(`📨 ${req.method} ${req.path}`);
+    next();
+  });
 
-console.log('✅ Routes registered');
+  app.use('/api', routes);
+  app.use(uploadErrorHandler);
 
-app.get('/health', (req, res) => {
-  res.json({ status: 'OK', timestamp: new Date().toISOString() });
-});
+  console.log('✅ Routes registered');
 
-const startServer = async () => {
+  app.get('/health', (req, res) => {
+    res.json({ status: 'OK', timestamp: new Date().toISOString() });
+  });
+
+  return app;
+};
+
+export const startServer = async () => {
   try {
+    const app = createApp();
     await testConnection();
     await verifyTables();
     initializeStorage();
@@ -61,4 +68,10 @@ const startServer = async () => {
   }
 };
 
-startServer();
+const isMainModule =
+  Boolean(process.argv[1]) &&
+  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+
+if (isMainModule) {
+  startServer();
+}
