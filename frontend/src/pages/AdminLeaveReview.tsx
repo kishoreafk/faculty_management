@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import api from '../utils/api';
 import { formatDateTime } from '../utils/dateFormat';
+import SelectableCard from '../components/SelectableCard';
 
 export default function AdminLeaveReview() {
   const navigate = useNavigate();
@@ -100,16 +101,12 @@ export default function AdminLeaveReview() {
           <div className="bg-white rounded-lg shadow p-6">
             <h2 className="text-xl font-semibold mb-4">Pending Applications ({pendingLeaves.length})</h2>
             
-            <div className="space-y-3 max-h-[calc(100vh-200px)] overflow-y-auto">
+            <div className="space-y-3 max-h-[calc(100vh-200px)] overflow-y-auto p-1">
               {pendingLeaves.map((leave) => (
-                <motion.div
+                <SelectableCard
                   key={leave.id}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  className={`border rounded-lg p-4 cursor-pointer hover:shadow-md transition ${
-                    selectedLeave?.id === leave.id ? 'border-blue-500 bg-blue-50' : ''
-                  }`}
-                  onClick={() => viewDetails(leave.id)}
+                  selected={selectedLeave?.id === leave.id}
+                  onSelect={() => viewDetails(leave.id)}
                 >
                   <div className="flex justify-between items-start mb-2">
                     <div>
@@ -135,7 +132,7 @@ export default function AdminLeaveReview() {
                       </p>
                     )}
                   </div>
-                </motion.div>
+                </SelectableCard>
               ))}
               
               {pendingLeaves.length === 0 && (
