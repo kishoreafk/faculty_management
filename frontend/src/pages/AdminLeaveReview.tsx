@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import api from '../utils/api';
 import { formatDateTime } from '../utils/dateFormat';
+import { FormTextarea } from '../components/form';
 
 export default function AdminLeaveReview() {
   const navigate = useNavigate();
@@ -312,7 +313,9 @@ export default function AdminLeaveReview() {
               <p className="text-sm text-gray-600 mb-4">
                 Please provide a reason for {reviewAction?.toLowerCase()} this leave request.
               </p>
-              <textarea
+              <FormTextarea
+                label={`Reason for ${reviewAction?.toLowerCase() ?? 'reviewing'} leave application`}
+                hideLabel
                 value={reasonText}
                 onChange={(e) => setReasonText(e.target.value)}
                 placeholder="Enter reason..."

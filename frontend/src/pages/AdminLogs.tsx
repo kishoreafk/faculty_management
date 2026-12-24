@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import api from '../utils/api';
 import { formatDateTime } from '../utils/dateFormat';
 import { useNavigate } from 'react-router-dom';
+import { FormField, FormSelect } from '../components/form';
 
 export default function AdminLogs() {
   const navigate = useNavigate();
@@ -43,49 +44,45 @@ export default function AdminLogs() {
 
         <div className="bg-white p-6 rounded-lg shadow mb-6">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <div>
-              <label className="block text-sm font-medium mb-1">Resource Type</label>
-              <select
-                value={filters.resource_type}
-                onChange={(e) => setFilters({ ...filters, resource_type: e.target.value, page: 1 })}
-                className="w-full px-4 py-2 border rounded-lg"
-              >
-                <option value="">All</option>
-                <option value="leave_application">Leave Application</option>
-                <option value="product_request">Product Request</option>
-                <option value="timetable">Timetable</option>
-                <option value="faculty">Faculty</option>
-                <option value="leave_balance">Leave Balance</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">Search Action Type</label>
-              <input
-                type="text"
-                value={filters.action_type}
-                onChange={(e) => setFilters({ ...filters, action_type: e.target.value, page: 1 })}
-                placeholder="e.g., APPROVE, REJECT, USER..."
-                className="w-full px-4 py-2 border rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">From Date</label>
-              <input
-                type="date"
-                value={filters.from}
-                onChange={(e) => setFilters({ ...filters, from: e.target.value, page: 1 })}
-                className="w-full px-4 py-2 border rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">To Date</label>
-              <input
-                type="date"
-                value={filters.to}
-                onChange={(e) => setFilters({ ...filters, to: e.target.value, page: 1 })}
-                className="w-full px-4 py-2 border rounded-lg"
-              />
-            </div>
+            <FormSelect
+              label="Resource Type"
+              value={filters.resource_type}
+              onChange={(e) => setFilters({ ...filters, resource_type: e.target.value, page: 1 })}
+              labelClassName="block text-sm font-medium mb-1"
+              className="w-full px-4 py-2 border rounded-lg"
+            >
+              <option value="">All</option>
+              <option value="leave_application">Leave Application</option>
+              <option value="product_request">Product Request</option>
+              <option value="timetable">Timetable</option>
+              <option value="faculty">Faculty</option>
+              <option value="leave_balance">Leave Balance</option>
+            </FormSelect>
+            <FormField
+              label="Search Action Type"
+              type="text"
+              value={filters.action_type}
+              onChange={(e) => setFilters({ ...filters, action_type: e.target.value, page: 1 })}
+              placeholder="e.g., APPROVE, REJECT, USER..."
+              labelClassName="block text-sm font-medium mb-1"
+              className="w-full px-4 py-2 border rounded-lg"
+            />
+            <FormField
+              label="From Date"
+              type="date"
+              value={filters.from}
+              onChange={(e) => setFilters({ ...filters, from: e.target.value, page: 1 })}
+              labelClassName="block text-sm font-medium mb-1"
+              className="w-full px-4 py-2 border rounded-lg"
+            />
+            <FormField
+              label="To Date"
+              type="date"
+              value={filters.to}
+              onChange={(e) => setFilters({ ...filters, to: e.target.value, page: 1 })}
+              labelClassName="block text-sm font-medium mb-1"
+              className="w-full px-4 py-2 border rounded-lg"
+            />
           </div>
         </div>
 
