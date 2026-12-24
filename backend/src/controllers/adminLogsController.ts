@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import { pool } from '../config/database.js';
 import { AuthRequest } from '../middleware/auth.js';
+import { buildPrefixLikePattern } from '../utils/searchQuery.js';
 
 export const getAdminLogs = async (req: AuthRequest, res: Response) => {
   try {
@@ -22,9 +23,10 @@ export const getAdminLogs = async (req: AuthRequest, res: Response) => {
       params.push(resource_type);
     }
     
-    if (action_type) {
+    const actionTypePrefix = buildPrefixLikePattern(action_type);
+    if (actionTypePrefix) {
       query += ` AND al.action_type LIKE ?`;
-      params.push(`%${action_type}%`);
+      params.push(actionTypePrefix);
     }
     
     if (from) {

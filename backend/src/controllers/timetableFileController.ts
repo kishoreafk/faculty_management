@@ -6,6 +6,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { buildFullTextSearch } from '../utils/searchQuery.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -218,9 +219,11 @@ export const previewTimetable = async (req: AuthRequest, res: Response) => {
 export const adminGetAllTimetables = async (req: AuthRequest, res: Response) => {
   try {
     const { facultyId, query, page = 1, pageSize = 20 } = req.query;
-    const offset = (Number(page) - 1) * Number(pageSize);
+    const pageNum = Math.max(1, parseInt(page as string, 10) || 1);
+    const pageSizeNum = Math.max(1, parseInt(pageSize as string, 10) || 20);
+    const offset = (pageNum - 1) * pageSizeNum;
 
-    let sql = `
+    const selectClause = `
       SELECT tf.id, tf.title, tf.description, tf.original_filename, tf.file_size_kb, 
              tf.mime_type, tf.year, tf.semester, tf.visibility, tf.version, tf.created_at,
              f.id as faculty_id, f.name as faculty_name, f.department, f.assigned_timetable_file_id
@@ -228,18 +231,51 @@ export const adminGetAllTimetables = async (req: AuthRequest, res: Response) => 
       JOIN faculty f ON tf.uploaded_by = f.id
       WHERE tf.is_active = TRUE
     `;
-    const params: any[] = [];
+    const baseFilter = facultyId ? ` AND tf.uploaded_by = ?` : '';
+    const baseParams: any[] = facultyId ? [facultyId] : [];
+    const searchPlan = buildFullTextSearch(query);
 
-    if (facultyId) {
-      sql += ` AND tf.uploaded_by = ?`;
-      params.push(facultyId);
-    }
-    if (query) {
-      sql += ` AND (tf.title LIKE ? OR tf.description LIKE ? OR f.name LIKE ?)`;
-      params.push(`%${query}%`, `%${query}%`, `%${query}%`);
-    }
+    let sql: string;
+    let params: any[];
 
-    sql += ` ORDER BY tf.created_at DESC LIMIT ${Number(pageSize)} OFFSET ${offset}`;
+    if (searchPlan?.mode === 'fulltext') {
+      sql = `
+        (
+          ${selectClause}${baseFilter}
+          AND MATCH(tf.title, tf.description) AGAINST(? IN BOOLEAN MODE)
+        )
+        UNION
+        (
+          ${selectClause}${baseFilter}
+          AND f.name LIKE ?
+        )
+        ORDER BY created_at DESC LIMIT ${pageSizeNum} OFFSET ${offset}
+      `;
+      params = [
+        ...baseParams,
+        searchPlan.booleanQuery,
+        ...baseParams,
+        searchPlan.likePattern
+      ];
+    } else if (searchPlan?.mode === 'like') {
+      sql = `
+        ${selectClause}${baseFilter}
+        AND (tf.title LIKE ? OR tf.description LIKE ? OR f.name LIKE ?)
+        ORDER BY tf.created_at DESC LIMIT ${pageSizeNum} OFFSET ${offset}
+      `;
+      params = [
+        ...baseParams,
+        searchPlan.likePattern,
+        searchPlan.likePattern,
+        searchPlan.likePattern
+      ];
+    } else {
+      sql = `
+        ${selectClause}${baseFilter}
+        ORDER BY tf.created_at DESC LIMIT ${pageSizeNum} OFFSET ${offset}
+      `;
+      params = [...baseParams];
+    }
 
     const [files] = await pool.execute<RowDataPacket[]>(sql, params);
 
