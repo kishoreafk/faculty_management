@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
 import api from '../utils/api';
 import { formatDate, formatDateTime } from '../utils/dateFormat';
+import FilterTabs from '../components/FilterTabs';
+import SelectableCard from '../components/SelectableCard';
 
 export default function AdminLeaveLog() {
   const [processedLeaves, setProcessedLeaves] = useState<any[]>([]);
@@ -60,49 +61,47 @@ export default function AdminLeaveLog() {
       <div className="max-w-7xl mx-auto">
         <h1 className="text-3xl font-bold mb-6">Leave Request Log</h1>
 
-        <div className="flex gap-2 mb-6">
-          <button
-            onClick={() => handleFilterChange('ALL')}
-            className={`px-4 py-2 rounded-lg font-medium transition ${
-              filter === 'ALL' ? 'bg-blue-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-100'
-            }`}
-          >
-            All ({allProcessedCount})
-          </button>
-          <button
-            onClick={() => handleFilterChange('APPROVED')}
-            className={`px-4 py-2 rounded-lg font-medium transition ${
-              filter === 'APPROVED' ? 'bg-green-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-100'
-            }`}
-          >
-            Approved ({counts.approved})
-          </button>
-          <button
-            onClick={() => handleFilterChange('REJECTED')}
-            className={`px-4 py-2 rounded-lg font-medium transition ${
-              filter === 'REJECTED' ? 'bg-red-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-100'
-            }`}
-          >
-            Rejected ({counts.rejected})
-          </button>
-        </div>
+        <FilterTabs
+          ariaLabel="Filter leave requests by status"
+          mode="toggle"
+          value={filter}
+          onChange={handleFilterChange}
+          className="flex gap-2 mb-6"
+          options={[
+            {
+              value: 'ALL',
+              label: 'All',
+              count: allProcessedCount,
+              activeClassName: 'bg-blue-600 text-white',
+            },
+            {
+              value: 'APPROVED',
+              label: 'Approved',
+              count: counts.approved,
+              activeClassName: 'bg-green-600 text-white',
+            },
+            {
+              value: 'REJECTED',
+              label: 'Rejected',
+              count: counts.rejected,
+              activeClassName: 'bg-red-600 text-white',
+            },
+          ]}
+        />
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="bg-white rounded-lg shadow p-6">
             <h2 className="text-xl font-semibold mb-4">Processed Requests ({total})</h2>
             
-            <div className="space-y-3 max-h-[calc(100vh-300px)] overflow-y-auto">
+            <div className="space-y-3 max-h-[calc(100vh-300px)] overflow-y-auto p-1">
               {processedLeaves.map((leave) => (
-                <motion.div
+                <SelectableCard
                   key={leave.id}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  className={`border rounded-lg p-4 cursor-pointer hover:shadow-md transition ${
-                    selectedLeave?.id === leave.id ? 'border-blue-500 bg-blue-50' : ''
-                  } ${
+                  selected={selectedLeave?.id === leave.id}
+                  onSelect={() => viewDetails(leave.id)}
+                  className={
                     leave.status === 'APPROVED' ? 'border-l-4 border-l-green-500' : 'border-l-4 border-l-red-500'
-                  }`}
-                  onClick={() => viewDetails(leave.id)}
+                  }
                 >
                   <div className="flex justify-between items-start mb-2">
                     <div>
@@ -121,7 +120,7 @@ export default function AdminLeaveLog() {
                     <p className="text-gray-600">{formatDate(leave.start_date)} to {formatDate(leave.end_date)}</p>
                     <p className="text-xs text-gray-500 mt-2">Reviewed: {formatDateTime(leave.reviewed_at)}</p>
                   </div>
-                </motion.div>
+                </SelectableCard>
               ))}
               
               {processedLeaves.length === 0 && (

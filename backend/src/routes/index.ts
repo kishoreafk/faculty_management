@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { ErrorRequestHandler, Router } from 'express';
 import multer from 'multer';
 import { register, login, getProfile, getFacultyTypes } from '../controllers/authController.js';
 import { getLeaveBalance, applyLeave, getLeaveApplications, updateLeaveStatus, getPendingLeaves, getLeaveHistory, getLeaveEligibility, triggerMonthlyAccrual, triggerYearlyAccrual, triggerCarryForward, getAlternateFaculty, confirmAdjustment, getMyAdjustments, getLeaveDetails, deleteLeaveApplication, updateFacultyLeaveBalance, getFacultyLeaveBalance } from '../controllers/leaveController.js';
@@ -13,7 +13,51 @@ import { getAdminLogs, getLogById } from '../controllers/adminLogsController.js'
 import { authenticate, authorize } from '../middleware/auth.js';
 import adminUserRoutes from './adminUserRoutes.js';
 
-const upload = multer({ dest: 'uploads/temp/' });
+export const DEFAULT_MAX_UPLOAD_FILE_SIZE = 25 * 1024 * 1024; // 25 MB
+
+export const getMaxUploadFileSize = (envValue = process.env.MAX_UPLOAD_FILE_SIZE_BYTES): number => {
+  if (!envValue) {
+    return DEFAULT_MAX_UPLOAD_FILE_SIZE;
+  }
+  const parsed = Number.parseInt(envValue, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_MAX_UPLOAD_FILE_SIZE;
+};
+
+export const createUploadMiddleware = (
+  maxFileSizeBytes = getMaxUploadFileSize(),
+  dest = 'uploads/temp/'
+) =>
+  multer({
+    dest,
+    limits: {
+      fileSize: maxFileSizeBytes,
+    },
+  });
+
+export const createUploadErrorHandler = (
+  maxFileSizeBytes = getMaxUploadFileSize()
+): ErrorRequestHandler => {
+  return (err, _req, res, next) => {
+    if (err instanceof multer.MulterError) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        return res.status(413).json({
+          error: 'File too large',
+          code: err.code,
+          maxFileSizeBytes,
+        });
+      }
+      return res.status(400).json({
+        error: err.message,
+        code: err.code,
+      });
+    }
+    return next(err);
+  };
+};
+
+export const uploadErrorHandler = createUploadErrorHandler();
+
+const upload = createUploadMiddleware();
 
 const router = Router();
 
@@ -98,5 +142,7 @@ router.get('/timetables/assigned/me', authenticate, getAssignedTimetable);
 router.get('/admin/timetables', authenticate, authorize('ADMIN', 'SUPER_ADMIN'), adminGetAllTimetables);
 router.post('/admin/timetables/assign', authenticate, authorize('ADMIN', 'SUPER_ADMIN'), assignTimetable);
 router.post('/admin/timetables/unassign', authenticate, authorize('ADMIN', 'SUPER_ADMIN'), unassignTimetable);
+
+router.use(uploadErrorHandler);
 
 export default router;

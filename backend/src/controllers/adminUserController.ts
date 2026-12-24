@@ -1,8 +1,9 @@
 import { Response } from 'express';
 import { pool } from '../config/database.js';
-import { AuthRequest } from '../middleware/auth.js';
+import { AuthRequest, invalidateAuthStatusCache } from '../middleware/auth.js';
 import bcrypt from 'bcrypt';
 import { parsePagePagination } from '../utils/pagination.js';
+import { buildContainsLikePattern, buildPrefixLikePattern } from '../utils/searchQuery.js';
 
 const USER_LIST_COLUMNS = `
   f.id, f.employee_id, f.name, f.email, f.role_id, f.faculty_type_id,
@@ -24,53 +25,90 @@ export const getAllUsers = async (req: AuthRequest, res: Response) => {
     const { query = '', status = 'active', role = '', department = '' } = req.query;
     const { page, pageSize, limit, offset } = parsePagePagination(req.query, 25);
 
-    let whereClause = 'WHERE 1=1';
-    const params: any[] = [];
+    let baseWhereClause = 'WHERE 1=1';
+    const baseParams: any[] = [];
 
-    if (status === 'active') whereClause += ' AND f.deleted = FALSE AND f.active = TRUE';
-    else if (status === 'deleted') whereClause += ' AND f.deleted = TRUE';
-    else if (status === 'inactive') whereClause += ' AND f.active = FALSE AND f.deleted = FALSE';
-
-    if (query) {
-      whereClause += ' AND (f.name LIKE ? OR f.email LIKE ? OR f.employee_id LIKE ?)';
-      params.push(`%${query}%`, `%${query}%`, `%${query}%`);
-    }
+    if (status === 'active') baseWhereClause += ' AND f.deleted = FALSE AND f.active = TRUE';
+    else if (status === 'deleted') baseWhereClause += ' AND f.deleted = TRUE';
+    else if (status === 'inactive') baseWhereClause += ' AND f.active = FALSE AND f.deleted = FALSE';
 
     if (role) {
-      whereClause += ' AND r.name = ?';
-      params.push(role);
+      baseWhereClause += ' AND r.name = ?';
+      baseParams.push(role);
     }
 
     if (department) {
-      whereClause += ' AND f.department = ?';
-      params.push(department);
+      baseWhereClause += ' AND f.department = ?';
+      baseParams.push(department);
     }
+    const prefixPattern = buildPrefixLikePattern(query);
+    const nameContainsPattern = buildContainsLikePattern(query);
 
-    console.log('🔍 Count query:', `SELECT COUNT(*) as total FROM faculty f JOIN roles r ON f.role_id = r.id ${whereClause}`);
-    console.log('🔍 Params:', params);
+    let countQuery: string;
+    let countParams: any[];
+    let mainQuery: string;
+    let mainParams: any[];
 
-    const [countResult]: any = await pool.execute(
-      `SELECT COUNT(*) as total FROM faculty f JOIN roles r ON f.role_id = r.id ${whereClause}`,
-      params
-    );
+    if (prefixPattern && nameContainsPattern) {
+      const matchedIdsSubquery = `
+        SELECT f.id
+        FROM faculty f
+        JOIN roles r ON f.role_id = r.id
+        ${baseWhereClause} AND (f.email LIKE ? OR f.employee_id LIKE ?)
+        UNION
+        SELECT f.id
+        FROM faculty f
+        JOIN roles r ON f.role_id = r.id
+        ${baseWhereClause} AND f.name LIKE ?
+      `;
+      const unionParams = [
+        ...baseParams,
+        prefixPattern,
+        prefixPattern,
+        ...baseParams,
+        nameContainsPattern
+      ];
 
-    console.log('✅ Count result:', countResult[0].total);
+      countQuery = `SELECT COUNT(*) as total FROM (${matchedIdsSubquery}) matched_users`;
+      countParams = unionParams;
 
-    const mainQuery = `SELECT ${USER_LIST_COLUMNS}, r.name as role_name, ft.name as faculty_type_name,
+      mainQuery = `SELECT ${USER_LIST_COLUMNS}, r.name as role_name, ft.name as faculty_type_name,
+        (SELECT COUNT(*) FROM leave_applications la WHERE la.faculty_id = f.id AND la.status = 'PENDING') as pending_leave_count,
+        (SELECT COUNT(*) FROM product_requests pr WHERE pr.faculty_id = f.id AND pr.status = 'PENDING') as pending_product_count
+       FROM (${matchedIdsSubquery}) matched
+       JOIN faculty f ON f.id = matched.id
+       JOIN roles r ON f.role_id = r.id
+       JOIN faculty_types ft ON f.faculty_type_id = ft.id
+       ORDER BY f.approved ASC, f.name
+       LIMIT ${limit} OFFSET ${offset}`;
+      mainParams = unionParams;
+    } else {
+      countQuery = `SELECT COUNT(*) as total FROM faculty f JOIN roles r ON f.role_id = r.id ${baseWhereClause}`;
+      countParams = baseParams;
+
+      mainQuery = `SELECT ${USER_LIST_COLUMNS}, r.name as role_name, ft.name as faculty_type_name,
         (SELECT COUNT(*) FROM leave_applications la WHERE la.faculty_id = f.id AND la.status = 'PENDING') as pending_leave_count,
         (SELECT COUNT(*) FROM product_requests pr WHERE pr.faculty_id = f.id AND pr.status = 'PENDING') as pending_product_count
        FROM faculty f
        JOIN roles r ON f.role_id = r.id
        JOIN faculty_types ft ON f.faculty_type_id = ft.id
-       ${whereClause}
+       ${baseWhereClause}
        ORDER BY f.approved ASC, f.name
        LIMIT ${limit} OFFSET ${offset}`;
+      mainParams = baseParams;
+    }
 
+    console.log('🔍 Count query:', countQuery);
+    console.log('🔍 Params:', countParams);
     console.log('🔍 Main query:', mainQuery);
-    console.log('🔍 Main params:', params);
+    console.log('🔍 Main params:', mainParams);
 
-    const [rows] = await pool.execute(mainQuery, params);
+    const [[countResult], [rows]]: any = await Promise.all([
+      pool.execute(countQuery, [...countParams]),
+      pool.execute(mainQuery, [...mainParams])
+    ]);
 
+    console.log('✅ Count result:', countResult[0].total);
     console.log('✅ Rows fetched:', Array.isArray(rows) ? rows.length : 0);
 
     res.json({
@@ -104,32 +142,34 @@ export const getUserById = async (req: AuthRequest, res: Response) => {
       console.log('❌ User not found:', id);
       return res.status(404).json({ error: 'User not found' });
     }
-
-    const [balances] = await pool.execute(
-      `SELECT lb.id, lb.faculty_id, lb.leave_type_id, lb.year, lb.balance, lb.reserved, lb.last_updated,
-              lt.name, lt.code
-       FROM leave_balances lb
-       JOIN leave_types lt ON lb.leave_type_id = lt.id
-       WHERE lb.faculty_id = ? AND lb.year = YEAR(CURDATE())`,
-      [id]
-    );
-
-    const [pendingLeave] = await pool.execute(
-      `SELECT la.id, la.faculty_id, la.leave_type_id, la.start_date, la.end_date, la.total_days,
-              la.leave_category, la.reason, la.status, la.created_at, lt.name as leave_type
-       FROM leave_applications la
-       JOIN leave_types lt ON la.leave_type_id = lt.id
-       WHERE la.faculty_id = ? AND la.status = 'PENDING'`,
-      [id]
-    );
-
-    const [pendingProducts] = await pool.execute(
-      `SELECT id, faculty_id, item_name, quantity, reason, status, created_at
-       FROM product_requests
-       WHERE faculty_id = ? AND status = 'PENDING'`,
-      [id]
-    );
-
+    const [
+      [balances],
+      [pendingLeave],
+      [pendingProducts]
+    ] = await Promise.all([
+      pool.execute(
+        `SELECT lb.id, lb.faculty_id, lb.leave_type_id, lb.year, lb.balance, lb.reserved, lb.last_updated,
+                lt.name, lt.code
+         FROM leave_balances lb
+         JOIN leave_types lt ON lb.leave_type_id = lt.id
+         WHERE lb.faculty_id = ? AND lb.year = YEAR(CURDATE())`,
+        [id]
+      ),
+      pool.execute(
+        `SELECT la.id, la.faculty_id, la.leave_type_id, la.start_date, la.end_date, la.total_days,
+                la.leave_category, la.reason, la.status, la.created_at, lt.name as leave_type
+         FROM leave_applications la
+         JOIN leave_types lt ON la.leave_type_id = lt.id
+         WHERE la.faculty_id = ? AND la.status = 'PENDING'`,
+        [id]
+      ),
+      pool.execute(
+        `SELECT id, faculty_id, item_name, quantity, reason, status, created_at
+         FROM product_requests
+         WHERE faculty_id = ? AND status = 'PENDING'`,
+        [id]
+      )
+    ]);
     console.log('✅ User data fetched successfully');
 
     res.json({
@@ -272,6 +312,7 @@ export const updateCredentials = async (req: AuthRequest, res: Response) => {
     );
     
     await connection.commit();
+    invalidateAuthStatusCache(id);
     res.json({ message: 'Credentials updated and user logged out' });
   } catch (error: any) {
     await connection.rollback();
@@ -309,6 +350,7 @@ export const deleteUser = async (req: AuthRequest, res: Response) => {
     );
     
     await connection.commit();
+    invalidateAuthStatusCache(id);
     console.log('✅ User deleted successfully:', id);
     res.json({ message: 'User deleted successfully' });
   } catch (error: any) {
@@ -337,6 +379,7 @@ export const restoreUser = async (req: AuthRequest, res: Response) => {
     );
     
     await connection.commit();
+    invalidateAuthStatusCache(id);
     res.json({ message: 'User restored successfully' });
   } catch (error: any) {
     await connection.rollback();
@@ -399,6 +442,7 @@ export const forceLogout = async (req: AuthRequest, res: Response) => {
     );
     
     await connection.commit();
+    invalidateAuthStatusCache(id);
     res.json({ message: 'User sessions revoked successfully' });
   } catch (error: any) {
     await connection.rollback();
@@ -439,6 +483,7 @@ export const bulkDelete = async (req: AuthRequest, res: Response) => {
     }
     
     await connection.commit();
+    invalidateAuthStatusCache(ids);
     res.json({ message: 'Bulk delete completed', succeeded, failed });
   } catch (error: any) {
     await connection.rollback();
@@ -596,6 +641,7 @@ export const approveUser = async (req: AuthRequest, res: Response) => {
     );
     
     await connection.commit();
+    invalidateAuthStatusCache(id);
     res.json({ message: 'User approved successfully' });
   } catch (error: any) {
     await connection.rollback();
@@ -629,6 +675,7 @@ export const rejectUser = async (req: AuthRequest, res: Response) => {
     await connection.execute('CALL sp_permanent_delete_user(?, ?, ?)', [id, req.user!.id, reason || 'Registration rejected']);
     
     await connection.commit();
+    invalidateAuthStatusCache(id);
     res.json({ message: 'User registration rejected and removed' });
   } catch (error: any) {
     await connection.rollback();
@@ -657,6 +704,7 @@ export const permanentDelete = async (req: AuthRequest, res: Response) => {
     await connection.execute('CALL sp_permanent_delete_user(?, ?, ?)', [id, req.user!.id, reason]);
     
     await connection.commit();
+    invalidateAuthStatusCache(id);
     res.json({ message: 'User permanently deleted from database', user: users[0] });
   } catch (error: any) {
     await connection.rollback();
@@ -698,6 +746,7 @@ export const bulkPermanentDelete = async (req: AuthRequest, res: Response) => {
     }
     
     await connection.commit();
+    invalidateAuthStatusCache(ids);
     res.json({ message: 'Bulk permanent delete completed', succeeded, failed, deletedUsers });
   } catch (error: any) {
     await connection.rollback();
@@ -742,6 +791,7 @@ export const bulkApprove = async (req: AuthRequest, res: Response) => {
     }
     
     await connection.commit();
+    invalidateAuthStatusCache(ids);
     res.json({ message: 'Bulk approval completed', succeeded, failed });
   } catch (error: any) {
     await connection.rollback();

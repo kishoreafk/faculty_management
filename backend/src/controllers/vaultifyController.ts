@@ -6,21 +6,28 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { buildFullTextSearch } from '../utils/searchQuery.js';
+import {
+  computeFileSha256,
+  fileExists,
+  streamFileToResponse,
+  unlinkIfExists,
+} from '../utils/fileUtils.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const UPLOAD_BASE = path.join(__dirname, '../../uploads/vaultify');
 
-if (!fs.existsSync(UPLOAD_BASE)) {
-  fs.mkdirSync(UPLOAD_BASE, { recursive: true });
-}
-
 export const uploadFile = async (req: AuthRequest, res: Response) => {
+  const file = req.file;
+  let finalPath: string | null = null;
+  let movedToFinal = false;
+  let dbInserted = false;
+
   try {
     const facultyId = req.user!.id;
     const { title, description, category_id, visibility = 'PRIVATE' } = req.body;
-    const file = req.file;
 
     if (!file) {
       return res.status(400).json({ error: 'No file uploaded' });
@@ -32,14 +39,13 @@ export const uploadFile = async (req: AuthRequest, res: Response) => {
     const storedFilename = `${uuid}_v1${ext}`;
     
     const facultyDir = path.join(UPLOAD_BASE, facultyId.toString(), year.toString());
-    if (!fs.existsSync(facultyDir)) {
-      fs.mkdirSync(facultyDir, { recursive: true });
-    }
+    await fs.promises.mkdir(facultyDir, { recursive: true });
 
-    const finalPath = path.join(facultyDir, storedFilename);
-    fs.renameSync(file.path, finalPath);
+    finalPath = path.join(facultyDir, storedFilename);
+    await fs.promises.rename(file.path, finalPath);
+    movedToFinal = true;
 
-    const checksum = crypto.createHash('sha256').update(fs.readFileSync(finalPath)).digest('hex');
+    const checksum = await computeFileSha256(finalPath);
     const fileSizeKb = Math.round(file.size / 1024);
 
     const [result] = await pool.execute<ResultSetHeader>(
@@ -49,6 +55,7 @@ export const uploadFile = async (req: AuthRequest, res: Response) => {
       [facultyId, category_id || null, title, description || null, storedFilename, 
        file.originalname, fileSizeKb, file.mimetype, checksum, visibility]
     );
+    dbInserted = true;
 
     await pool.execute(
       `INSERT INTO vault_access_logs (file_id, action, performed_by, ip_address, user_agent) 
@@ -63,6 +70,11 @@ export const uploadFile = async (req: AuthRequest, res: Response) => {
       message: 'File uploaded successfully' 
     });
   } catch (error: any) {
+    if (file?.path && !movedToFinal) {
+      await unlinkIfExists(file.path).catch(() => {});
+    } else if (finalPath && movedToFinal && !dbInserted) {
+      await unlinkIfExists(finalPath).catch(() => {});
+    }
     console.error('Upload error:', error);
     res.status(500).json({ error: error.message });
   }
@@ -86,9 +98,15 @@ export const getMyFiles = async (req: AuthRequest, res: Response) => {
     `;
     const params: any[] = [facultyId];
 
-    if (query) {
-      sql += ` AND (vf.title LIKE ? OR vf.description LIKE ?)`;
-      params.push(`%${query}%`, `%${query}%`);
+    const searchPlan = buildFullTextSearch(query);
+    if (searchPlan) {
+      if (searchPlan.mode === 'fulltext') {
+        sql += ` AND MATCH(vf.title, vf.description) AGAINST(? IN BOOLEAN MODE)`;
+        params.push(searchPlan.booleanQuery);
+      } else {
+        sql += ` AND (vf.title LIKE ? OR vf.description LIKE ?)`;
+        params.push(searchPlan.likePattern, searchPlan.likePattern);
+      }
     }
     if (category) {
       sql += ` AND vf.category_id = ?`;
@@ -101,12 +119,13 @@ export const getMyFiles = async (req: AuthRequest, res: Response) => {
 
     sql += ` ORDER BY vf.uploaded_at DESC LIMIT ${pageSizeNum} OFFSET ${offset}`;
 
-    const [files] = await pool.execute<RowDataPacket[]>(sql, params);
-
-    const [countResult] = await pool.execute<RowDataPacket[]>(
-      `SELECT COUNT(*) as total FROM vault_files WHERE faculty_id = ? AND archived = FALSE`,
-      [facultyId]
-    );
+    const [[files], [countResult]] = await Promise.all([
+      pool.execute<RowDataPacket[]>(sql, [...params]),
+      pool.execute<RowDataPacket[]>(
+        `SELECT COUNT(*) as total FROM vault_files WHERE faculty_id = ? AND archived = FALSE`,
+        [facultyId]
+      )
+    ]);
 
     res.json({ 
       files, 
@@ -153,7 +172,7 @@ export const downloadFile = async (req: AuthRequest, res: Response) => {
     const year = new Date(file.uploaded_at).getFullYear();
     const filePath = path.join(UPLOAD_BASE, file.faculty_id.toString(), year.toString(), file.filename);
 
-    if (!fs.existsSync(filePath)) {
+    if (!(await fileExists(filePath))) {
       return res.status(404).json({ error: 'File not found on disk' });
     }
 
@@ -166,8 +185,7 @@ export const downloadFile = async (req: AuthRequest, res: Response) => {
     res.setHeader('Content-Type', file.mime_type);
     res.setHeader('Content-Disposition', `attachment; filename="${file.original_filename}"`);
     
-    const fileStream = fs.createReadStream(filePath);
-    fileStream.pipe(res);
+    streamFileToResponse(filePath, res);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -212,7 +230,7 @@ export const previewFile = async (req: AuthRequest, res: Response) => {
     const year = new Date(file.uploaded_at).getFullYear();
     const filePath = path.join(UPLOAD_BASE, file.faculty_id.toString(), year.toString(), file.filename);
 
-    if (!fs.existsSync(filePath)) {
+    if (!(await fileExists(filePath))) {
       return res.status(404).json({ error: 'File not found on disk' });
     }
 
@@ -231,8 +249,7 @@ export const previewFile = async (req: AuthRequest, res: Response) => {
     res.setHeader('Content-Type', file.mime_type);
     res.setHeader('Content-Disposition', `inline; filename="${file.original_filename}"`);
     
-    const fileStream = fs.createReadStream(filePath);
-    fileStream.pipe(res);
+    streamFileToResponse(filePath, res);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -286,9 +303,7 @@ export const deleteFile = async (req: AuthRequest, res: Response) => {
       [id]
     );
 
-    if (fs.existsSync(filePath)) {
-      fs.unlinkSync(filePath);
-    }
+    await unlinkIfExists(filePath);
 
     res.json({ message: 'File deleted successfully' });
   } catch (error: any) {
@@ -299,9 +314,11 @@ export const deleteFile = async (req: AuthRequest, res: Response) => {
 export const adminGetAllFiles = async (req: AuthRequest, res: Response) => {
   try {
     const { facultyId, query, page = 1, pageSize = 20 } = req.query;
-    const offset = (Number(page) - 1) * Number(pageSize);
+    const pageNum = Math.max(1, parseInt(page as string, 10) || 1);
+    const pageSizeNum = Math.max(1, parseInt(pageSize as string, 10) || 20);
+    const offset = (pageNum - 1) * pageSizeNum;
 
-    let sql = `
+    const selectClause = `
       SELECT vf.id, vf.title, vf.description, vf.original_filename, vf.file_size_kb, 
              vf.mime_type, vf.uploaded_at, vf.visibility, vf.version,
              f.name as faculty_name, f.department, vc.name as category_name
@@ -310,18 +327,51 @@ export const adminGetAllFiles = async (req: AuthRequest, res: Response) => {
       LEFT JOIN vault_categories vc ON vf.category_id = vc.id
       WHERE vf.archived = FALSE
     `;
-    const params: any[] = [];
+    const baseFilter = facultyId ? ` AND vf.faculty_id = ?` : '';
+    const baseParams: any[] = facultyId ? [facultyId] : [];
+    const searchPlan = buildFullTextSearch(query);
 
-    if (facultyId) {
-      sql += ` AND vf.faculty_id = ?`;
-      params.push(facultyId);
-    }
-    if (query) {
-      sql += ` AND (vf.title LIKE ? OR vf.description LIKE ? OR f.name LIKE ?)`;
-      params.push(`%${query}%`, `%${query}%`, `%${query}%`);
-    }
+    let sql: string;
+    let params: any[];
 
-    sql += ` ORDER BY vf.uploaded_at DESC LIMIT ${Number(pageSize)} OFFSET ${offset}`;
+    if (searchPlan?.mode === 'fulltext') {
+      sql = `
+        (
+          ${selectClause}${baseFilter}
+          AND MATCH(vf.title, vf.description) AGAINST(? IN BOOLEAN MODE)
+        )
+        UNION
+        (
+          ${selectClause}${baseFilter}
+          AND f.name LIKE ?
+        )
+        ORDER BY uploaded_at DESC LIMIT ${pageSizeNum} OFFSET ${offset}
+      `;
+      params = [
+        ...baseParams,
+        searchPlan.booleanQuery,
+        ...baseParams,
+        searchPlan.likePattern
+      ];
+    } else if (searchPlan?.mode === 'like') {
+      sql = `
+        ${selectClause}${baseFilter}
+        AND (vf.title LIKE ? OR vf.description LIKE ? OR f.name LIKE ?)
+        ORDER BY vf.uploaded_at DESC LIMIT ${pageSizeNum} OFFSET ${offset}
+      `;
+      params = [
+        ...baseParams,
+        searchPlan.likePattern,
+        searchPlan.likePattern,
+        searchPlan.likePattern
+      ];
+    } else {
+      sql = `
+        ${selectClause}${baseFilter}
+        ORDER BY vf.uploaded_at DESC LIMIT ${pageSizeNum} OFFSET ${offset}
+      `;
+      params = [...baseParams];
+    }
 
     const [files] = await pool.execute<RowDataPacket[]>(sql, params);
 

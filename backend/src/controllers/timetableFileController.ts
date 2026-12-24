@@ -6,21 +6,27 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { buildFullTextSearch } from '../utils/searchQuery.js';
+import {
+  fileExists,
+  streamFileToResponse,
+  unlinkIfExists,
+} from '../utils/fileUtils.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const UPLOAD_BASE = path.join(__dirname, '../../uploads/timetables');
 
-if (!fs.existsSync(UPLOAD_BASE)) {
-  fs.mkdirSync(UPLOAD_BASE, { recursive: true });
-}
-
 export const uploadTimetable = async (req: AuthRequest, res: Response) => {
+  const file = req.file;
+  let finalPath: string | null = null;
+  let movedToFinal = false;
+  let dbInserted = false;
+
   try {
     const facultyId = req.user!.id;
     const { title, description, year, semester, visibility = 'PRIVATE' } = req.body;
-    const file = req.file;
 
     if (!file) {
       return res.status(400).json({ error: 'No file uploaded' });
@@ -31,12 +37,11 @@ export const uploadTimetable = async (req: AuthRequest, res: Response) => {
     const storedFilename = `${uuid}_v1${ext}`;
     
     const facultyDir = path.join(UPLOAD_BASE, facultyId.toString(), year || new Date().getFullYear().toString());
-    if (!fs.existsSync(facultyDir)) {
-      fs.mkdirSync(facultyDir, { recursive: true });
-    }
+    await fs.promises.mkdir(facultyDir, { recursive: true });
 
-    const finalPath = path.join(facultyDir, storedFilename);
-    fs.renameSync(file.path, finalPath);
+    finalPath = path.join(facultyDir, storedFilename);
+    await fs.promises.rename(file.path, finalPath);
+    movedToFinal = true;
 
     const fileSizeKb = Math.round(file.size / 1024);
 
@@ -47,6 +52,7 @@ export const uploadTimetable = async (req: AuthRequest, res: Response) => {
       [facultyId, file.originalname, storedFilename, fileSizeKb, file.mimetype, 
        title, description || null, year || null, semester || null, visibility]
     );
+    dbInserted = true;
 
     await pool.execute(
       `INSERT INTO timetable_access_logs (file_id, action, performed_by, ip_address, user_agent) 
@@ -61,6 +67,11 @@ export const uploadTimetable = async (req: AuthRequest, res: Response) => {
       message: 'Timetable uploaded successfully' 
     });
   } catch (error: any) {
+    if (file?.path && !movedToFinal) {
+      await unlinkIfExists(file.path).catch(() => {});
+    } else if (finalPath && movedToFinal && !dbInserted) {
+      await unlinkIfExists(finalPath).catch(() => {});
+    }
     console.error('Upload error:', error);
     res.status(500).json({ error: error.message });
   }
@@ -91,12 +102,13 @@ export const getMyTimetables = async (req: AuthRequest, res: Response) => {
 
     sql += ` ORDER BY created_at DESC LIMIT ${Number(pageSize)} OFFSET ${offset}`;
 
-    const [files] = await pool.execute<RowDataPacket[]>(sql, params);
-
-    const [countResult] = await pool.execute<RowDataPacket[]>(
-      `SELECT COUNT(*) as total FROM timetable_files WHERE uploaded_by = ? AND is_active = TRUE`,
-      [facultyId]
-    );
+    const [[files], [countResult]] = await Promise.all([
+      pool.execute<RowDataPacket[]>(sql, [...params]),
+      pool.execute<RowDataPacket[]>(
+        `SELECT COUNT(*) as total FROM timetable_files WHERE uploaded_by = ? AND is_active = TRUE`,
+        [facultyId]
+      )
+    ]);
 
     res.json({ 
       files, 
@@ -140,7 +152,7 @@ export const downloadTimetable = async (req: AuthRequest, res: Response) => {
     const year = file.year || new Date(file.created_at).getFullYear();
     const filePath = path.join(UPLOAD_BASE, file.uploaded_by.toString(), year.toString(), file.stored_filename);
 
-    if (!fs.existsSync(filePath)) {
+    if (!(await fileExists(filePath))) {
       return res.status(404).json({ error: 'File not found on disk' });
     }
 
@@ -153,8 +165,7 @@ export const downloadTimetable = async (req: AuthRequest, res: Response) => {
     res.setHeader('Content-Type', file.mime_type);
     res.setHeader('Content-Disposition', `attachment; filename="${file.original_filename}"`);
     
-    const fileStream = fs.createReadStream(filePath);
-    fileStream.pipe(res);
+    streamFileToResponse(filePath, res);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -191,7 +202,7 @@ export const previewTimetable = async (req: AuthRequest, res: Response) => {
     const year = file.year || new Date(file.created_at).getFullYear();
     const filePath = path.join(UPLOAD_BASE, file.uploaded_by.toString(), year.toString(), file.stored_filename);
 
-    if (!fs.existsSync(filePath)) {
+    if (!(await fileExists(filePath))) {
       return res.status(404).json({ error: 'File not found on disk' });
     }
 
@@ -208,8 +219,7 @@ export const previewTimetable = async (req: AuthRequest, res: Response) => {
     res.setHeader('Content-Type', file.mime_type);
     res.setHeader('Content-Disposition', `inline; filename="${file.original_filename}"`);
     
-    const fileStream = fs.createReadStream(filePath);
-    fileStream.pipe(res);
+    streamFileToResponse(filePath, res);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -218,9 +228,11 @@ export const previewTimetable = async (req: AuthRequest, res: Response) => {
 export const adminGetAllTimetables = async (req: AuthRequest, res: Response) => {
   try {
     const { facultyId, query, page = 1, pageSize = 20 } = req.query;
-    const offset = (Number(page) - 1) * Number(pageSize);
+    const pageNum = Math.max(1, parseInt(page as string, 10) || 1);
+    const pageSizeNum = Math.max(1, parseInt(pageSize as string, 10) || 20);
+    const offset = (pageNum - 1) * pageSizeNum;
 
-    let sql = `
+    const selectClause = `
       SELECT tf.id, tf.title, tf.description, tf.original_filename, tf.file_size_kb, 
              tf.mime_type, tf.year, tf.semester, tf.visibility, tf.version, tf.created_at,
              f.id as faculty_id, f.name as faculty_name, f.department, f.assigned_timetable_file_id
@@ -228,18 +240,51 @@ export const adminGetAllTimetables = async (req: AuthRequest, res: Response) => 
       JOIN faculty f ON tf.uploaded_by = f.id
       WHERE tf.is_active = TRUE
     `;
-    const params: any[] = [];
+    const baseFilter = facultyId ? ` AND tf.uploaded_by = ?` : '';
+    const baseParams: any[] = facultyId ? [facultyId] : [];
+    const searchPlan = buildFullTextSearch(query);
 
-    if (facultyId) {
-      sql += ` AND tf.uploaded_by = ?`;
-      params.push(facultyId);
-    }
-    if (query) {
-      sql += ` AND (tf.title LIKE ? OR tf.description LIKE ? OR f.name LIKE ?)`;
-      params.push(`%${query}%`, `%${query}%`, `%${query}%`);
-    }
+    let sql: string;
+    let params: any[];
 
-    sql += ` ORDER BY tf.created_at DESC LIMIT ${Number(pageSize)} OFFSET ${offset}`;
+    if (searchPlan?.mode === 'fulltext') {
+      sql = `
+        (
+          ${selectClause}${baseFilter}
+          AND MATCH(tf.title, tf.description) AGAINST(? IN BOOLEAN MODE)
+        )
+        UNION
+        (
+          ${selectClause}${baseFilter}
+          AND f.name LIKE ?
+        )
+        ORDER BY created_at DESC LIMIT ${pageSizeNum} OFFSET ${offset}
+      `;
+      params = [
+        ...baseParams,
+        searchPlan.booleanQuery,
+        ...baseParams,
+        searchPlan.likePattern
+      ];
+    } else if (searchPlan?.mode === 'like') {
+      sql = `
+        ${selectClause}${baseFilter}
+        AND (tf.title LIKE ? OR tf.description LIKE ? OR f.name LIKE ?)
+        ORDER BY tf.created_at DESC LIMIT ${pageSizeNum} OFFSET ${offset}
+      `;
+      params = [
+        ...baseParams,
+        searchPlan.likePattern,
+        searchPlan.likePattern,
+        searchPlan.likePattern
+      ];
+    } else {
+      sql = `
+        ${selectClause}${baseFilter}
+        ORDER BY tf.created_at DESC LIMIT ${pageSizeNum} OFFSET ${offset}
+      `;
+      params = [...baseParams];
+    }
 
     const [files] = await pool.execute<RowDataPacket[]>(sql, params);
 
@@ -371,9 +416,7 @@ export const deleteTimetableFile = async (req: AuthRequest, res: Response) => {
       [id]
     );
 
-    if (fs.existsSync(filePath)) {
-      fs.unlinkSync(filePath);
-    }
+    await unlinkIfExists(filePath);
 
     res.json({ message: 'Timetable file deleted successfully' });
   } catch (error: any) {

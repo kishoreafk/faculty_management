@@ -4,7 +4,7 @@ import compression from 'compression';
 import dotenv from 'dotenv';
 import { pathToFileURL } from 'url';
 import { testConnection, pool } from './config/database.js';
-import routes from './routes/index.js';
+import routes, { uploadErrorHandler } from './routes/index.js';
 import { initializeCronJobs } from './utils/cronJobs.js';
 import { initializeStorage } from './utils/initStorage.js';
 import { verifyTables } from './utils/verifyTables.js';
@@ -28,6 +28,7 @@ app.use((req, res, next) => {
 });
 
 app.use('/api', routes);
+app.use(uploadErrorHandler);
 
 console.log('✅ Routes registered');
 

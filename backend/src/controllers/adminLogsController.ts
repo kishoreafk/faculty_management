@@ -2,6 +2,7 @@ import { Response } from 'express';
 import { pool } from '../config/database.js';
 import { AuthRequest } from '../middleware/auth.js';
 import { parsePagePagination } from '../utils/pagination.js';
+import { buildPrefixLikePattern } from '../utils/searchQuery.js';
 
 const ADMIN_LOG_LIST_COLUMNS = `
   al.id, al.admin_id, al.action_type, al.resource_type, al.resource_id,
@@ -31,10 +32,10 @@ export const getAdminLogs = async (req: AuthRequest, res: Response) => {
       whereClause += ` AND al.resource_type = ?`;
       params.push(resource_type);
     }
-
-    if (action_type) {
+    const actionTypePrefix = buildPrefixLikePattern(action_type);
+    if (actionTypePrefix) {
       whereClause += ` AND al.action_type LIKE ?`;
-      params.push(`%${action_type}%`);
+      params.push(actionTypePrefix);
     }
 
     if (from) {
@@ -46,24 +47,19 @@ export const getAdminLogs = async (req: AuthRequest, res: Response) => {
       whereClause += ` AND al.created_at <= ?`;
       params.push(to);
     }
-
-    const [[{ total }]] = await pool.execute(
-      `SELECT COUNT(*) as total
+    const countQuery = `SELECT COUNT(*) as total
        FROM admin_logs al
-       ${whereClause}`,
-      params
-    ) as any;
-
-    const [items] = await pool.execute(
-      `SELECT ${ADMIN_LOG_LIST_COLUMNS}, f.name as admin_name, f.email as admin_email
+       ${whereClause}`;
+    const listQuery = `SELECT ${ADMIN_LOG_LIST_COLUMNS}, f.name as admin_name, f.email as admin_email
        FROM admin_logs al
        LEFT JOIN faculty f ON f.id = al.admin_id
        ${whereClause}
-       ORDER BY al.created_at DESC
-       LIMIT ${limit} OFFSET ${offset}`,
-      params
-    );
+       ORDER BY al.created_at DESC LIMIT ${limit} OFFSET ${offset}`;
 
+    const [[[{ total }]], [items]] = await Promise.all([
+      pool.execute(countQuery, [...params]),
+      pool.execute(listQuery, [...params])
+    ]) as any;
     res.json({
       total,
       page,

@@ -26,6 +26,90 @@ const LEAVE_ADJUSTMENT_COLUMNS = `
   ladj.confirmation_status, ladj.remarks, ladj.confirmed_at, ladj.created_at
 `;
 
+const ALLOWED_LEAVE_STATUSES = ['PENDING', 'APPROVED', 'REJECTED'] as const;
+type AllowedLeaveStatus = (typeof ALLOWED_LEAVE_STATUSES)[number];
+const ALLOWED_LEAVE_STATUS_SET = new Set<string>(ALLOWED_LEAVE_STATUSES);
+const ADJUSTMENT_BATCH_SIZE = 500;
+
+const parseLeaveStatusFilter = (
+  statusQuery: unknown
+): { statuses?: AllowedLeaveStatus[]; error?: string } => {
+  if (statusQuery === undefined) {
+    return { statuses: [...ALLOWED_LEAVE_STATUSES] };
+  }
+
+  let rawParts: string[];
+  if (typeof statusQuery === 'string') {
+    rawParts = statusQuery.split(',');
+  } else if (
+    Array.isArray(statusQuery) &&
+    statusQuery.every((item): item is string => typeof item === 'string')
+  ) {
+    rawParts = statusQuery.flatMap((item) => item.split(','));
+  } else {
+    return { error: 'Invalid status parameter. Allowed values: PENDING, APPROVED, REJECTED' };
+  }
+
+  const normalized = rawParts
+    .map((part) => part.trim().toUpperCase())
+    .filter((part) => part.length > 0);
+
+  if (normalized.length === 0) {
+    return { error: 'Invalid status parameter. Allowed values: PENDING, APPROVED, REJECTED' };
+  }
+
+  const invalidStatuses = normalized.filter((status) => !ALLOWED_LEAVE_STATUS_SET.has(status));
+  if (invalidStatuses.length > 0) {
+    return {
+      error: `Invalid status value(s): ${invalidStatuses.join(', ')}. Allowed values: PENDING, APPROVED, REJECTED`
+    };
+  }
+
+  return { statuses: Array.from(new Set(normalized)) as AllowedLeaveStatus[] };
+};
+
+const attachAdjustmentsToLeaves = async (
+  rows: any[],
+  options: { includeAlternateDepartment?: boolean } = {}
+): Promise<void> => {
+  if (rows.length === 0) {
+    return;
+  }
+
+  const leaveIds = Array.from(new Set(rows.map((row) => row.id)));
+  const adjustmentsByLeaveId = new Map<number, any[]>();
+  const alternateColumns = options.includeAlternateDepartment
+    ? `f.name as alternate_faculty_name, f.designation as alternate_designation,
+                f.email as alternate_email, f.department as alternate_department`
+    : `f.name as alternate_faculty_name, f.designation as alternate_designation, f.email as alternate_email`;
+
+  for (let i = 0; i < leaveIds.length; i += ADJUSTMENT_BATCH_SIZE) {
+    const batchIds = leaveIds.slice(i, i + ADJUSTMENT_BATCH_SIZE);
+    const placeholders = batchIds.map(() => '?').join(', ');
+    const [adjustments]: any = await pool.execute(
+      `SELECT ${LEAVE_ADJUSTMENT_COLUMNS}, ${alternateColumns}
+         FROM leave_adjustments ladj
+         JOIN faculty f ON ladj.alternate_faculty_id = f.id
+         WHERE ladj.leave_application_id IN (${placeholders})
+         ORDER BY ladj.adjustment_date, ladj.period`,
+      batchIds
+    );
+
+    for (const adjustment of adjustments) {
+      const leaveAdjustments = adjustmentsByLeaveId.get(adjustment.leave_application_id);
+      if (leaveAdjustments) {
+        leaveAdjustments.push(adjustment);
+      } else {
+        adjustmentsByLeaveId.set(adjustment.leave_application_id, [adjustment]);
+      }
+    }
+  }
+
+  for (const row of rows) {
+    row.adjustments = adjustmentsByLeaveId.get(row.id) ?? [];
+  }
+};
+
 export const getLeaveBalance = async (req: AuthRequest, res: Response) => {
   try {
     const [rows] = await pool.execute(
@@ -79,15 +163,27 @@ export const applyLeave = async (req: AuthRequest, res: Response) => {
     };
     
     if (outcome === 'SUCCESS' && leaveId) {
-      if (adjustments.length > 0) {
+      if (Array.isArray(adjustments) && adjustments.length > 0) {
+        const placeholders = adjustments.map(() => '(?, ?, ?, ?, ?, ?, ?, ?)').join(', ');
+        const values: any[] = [];
         for (const adj of adjustments) {
-          await connection.execute(
-            `INSERT INTO leave_adjustments 
-             (leave_application_id, adjustment_date, period, subject_code, class_section, room_no, alternate_faculty_id, remarks)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-            [leaveId, adj.date, adj.period, adj.subject, adj.class_section, adj.room_no, adj.alternate_faculty_id, adj.remarks]
+          values.push(
+            leaveId,
+            adj.date,
+            adj.period,
+            adj.subject,
+            adj.class_section,
+            adj.room_no,
+            adj.alternate_faculty_id,
+            adj.remarks
           );
         }
+        await connection.execute(
+          `INSERT INTO leave_adjustments 
+           (leave_application_id, adjustment_date, period, subject_code, class_section, room_no, alternate_faculty_id, remarks)
+           VALUES ${placeholders}`,
+          values
+        );
       }
       
       await connection.commit();
@@ -106,8 +202,10 @@ export const applyLeave = async (req: AuthRequest, res: Response) => {
 
 export const getLeaveApplications = async (req: AuthRequest, res: Response) => {
   try {
-    const { limit, offset } = parseLimitOffsetPagination(req.query, 50);
-    const statuses = parseStatusFilter(req.query.status, ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED']);
+    const query = req.query ?? {};
+    const hasPagination = query.limit !== undefined || query.offset !== undefined;
+    const { limit, offset } = parseLimitOffsetPagination(query, 50);
+    const statuses = parseStatusFilter(query.status, ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED']);
 
     let whereClause = `WHERE la.faculty_id = ?`;
     const params: any[] = [req.user!.id];
@@ -119,12 +217,7 @@ export const getLeaveApplications = async (req: AuthRequest, res: Response) => {
       whereClause += ` AND la.status != 'DELETED'`;
     }
 
-    const [[{ total }]]: any = await pool.execute(
-      `SELECT COUNT(*) as total FROM leave_applications la ${whereClause}`,
-      params
-    );
-
-    const [rows]: any = await pool.execute(
+    const rowsQuery = pool.execute(
       `SELECT ${LEAVE_LIST_COLUMNS}, lt.name as leave_type, lt.code as leave_code, f.name as reviewer_name
        FROM leave_applications la
        JOIN leave_types lt ON la.leave_type_id = lt.id
@@ -135,19 +228,29 @@ export const getLeaveApplications = async (req: AuthRequest, res: Response) => {
       params
     );
 
-    for (const row of rows) {
-      const [adjustments] = await pool.execute(
-        `SELECT ${LEAVE_ADJUSTMENT_COLUMNS}, f.name as alternate_faculty_name, f.designation as alternate_designation, f.email as alternate_email
-         FROM leave_adjustments ladj
-         JOIN faculty f ON ladj.alternate_faculty_id = f.id
-         WHERE ladj.leave_application_id = ?
-         ORDER BY ladj.adjustment_date, ladj.period`,
-        [row.id]
-      );
-      row.adjustments = adjustments;
+    let rows: any[];
+    let total: number;
+    if (hasPagination) {
+      const [[[countRow]], [fetchedRows]]: any = await Promise.all([
+        pool.execute(
+          `SELECT COUNT(*) as total FROM leave_applications la ${whereClause}`,
+          params
+        ),
+        rowsQuery
+      ]);
+      total = Number(countRow?.total ?? 0);
+      rows = fetchedRows;
+    } else {
+      const [fetchedRows]: any = await rowsQuery;
+      rows = fetchedRows;
+      total = rows.length;
     }
 
-    res.setHeader('X-Total-Count', String(total));
+    await attachAdjustmentsToLeaves(rows, { includeAlternateDepartment: false });
+
+    if (typeof res.setHeader === 'function') {
+      res.setHeader('X-Total-Count', String(total));
+    }
     res.json(rows);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
@@ -208,36 +311,17 @@ export const updateLeaveStatus = async (req: AuthRequest, res: Response) => {
 
 export const getPendingLeaves = async (req: AuthRequest, res: Response) => {
   try {
-    const { limit, offset } = parseLimitOffsetPagination(req.query, 50);
-    const statuses = parseStatusFilter(req.query.status, ['PENDING', 'APPROVED', 'REJECTED']);
-
-    let whereClause = '';
-    const params: any[] = [];
-
-    if (statuses.length > 0) {
-      whereClause = `WHERE la.status IN (${statuses.map(() => '?').join(', ')})`;
-      params.push(...statuses);
-    } else {
-      whereClause = `WHERE la.status IN ('PENDING', 'APPROVED', 'REJECTED')`;
+    const query = req.query ?? {};
+    const { statuses, error } = parseLeaveStatusFilter(query.status);
+    if (error || !statuses) {
+      return res.status(400).json({ error });
     }
 
-    const [statusCountRows]: any = await pool.execute(
-      `SELECT la.status, COUNT(*) as count
-       FROM leave_applications la
-       WHERE la.status IN ('PENDING', 'APPROVED', 'REJECTED')
-       GROUP BY la.status`
-    );
+    const hasPagination = query.limit !== undefined || query.offset !== undefined;
+    const { limit, offset } = parseLimitOffsetPagination(query, 50);
+    const statusPlaceholders = statuses.map(() => '?').join(', ');
 
-    const counts: Record<string, number> = { PENDING: 0, APPROVED: 0, REJECTED: 0 };
-    for (const row of statusCountRows) {
-      counts[row.status] = Number(row.count);
-    }
-
-    const total = statuses.length > 0
-      ? statuses.reduce((sum, st) => sum + (counts[st] || 0), 0)
-      : counts.PENDING + counts.APPROVED + counts.REJECTED;
-
-    const [rows]: any = await pool.execute(
+    const rowsQuery = pool.execute(
       `SELECT ${LEAVE_LIST_COLUMNS}, lt.name as leave_type, lt.code as leave_code,
               f.name as faculty_name, f.department, f.designation, f.employee_id,
               ft.category as faculty_category,
@@ -247,29 +331,49 @@ export const getPendingLeaves = async (req: AuthRequest, res: Response) => {
        JOIN faculty f ON la.faculty_id = f.id
        JOIN faculty_types ft ON f.faculty_type_id = ft.id
        LEFT JOIN faculty r ON la.reviewer_id = r.id
-       ${whereClause}
+       WHERE la.status IN (${statusPlaceholders})
        ORDER BY FIELD(la.status, 'PENDING', 'APPROVED', 'REJECTED'), la.created_at DESC
        LIMIT ${limit} OFFSET ${offset}`,
-      params
+      statuses
     );
 
-    for (const row of rows) {
-      const [adjustments] = await pool.execute(
-        `SELECT ${LEAVE_ADJUSTMENT_COLUMNS}, f.name as alternate_faculty_name, f.designation as alternate_designation,
-                f.email as alternate_email, f.department as alternate_department
-         FROM leave_adjustments ladj
-         JOIN faculty f ON ladj.alternate_faculty_id = f.id
-         WHERE ladj.leave_application_id = ?
-         ORDER BY ladj.adjustment_date, ladj.period`,
-        [row.id]
-      );
-      row.adjustments = adjustments;
+    let rows: any[];
+    if (hasPagination) {
+      const [[statusCountRows], [fetchedRows]]: any = await Promise.all([
+        pool.execute(
+          `SELECT la.status, COUNT(*) as count
+           FROM leave_applications la
+           WHERE la.status IN ('PENDING', 'APPROVED', 'REJECTED')
+           GROUP BY la.status`
+        ),
+        rowsQuery
+      ]);
+      rows = fetchedRows;
+
+      const counts: Record<string, number> = { PENDING: 0, APPROVED: 0, REJECTED: 0 };
+      for (const row of statusCountRows) {
+        counts[row.status] = Number(row.count);
+      }
+
+      const total = statuses.reduce((sum, st) => sum + (counts[st] || 0), 0);
+
+      if (typeof res.setHeader === 'function') {
+        res.setHeader('X-Total-Count', String(total));
+        res.setHeader('X-Pending-Count', String(counts.PENDING));
+        res.setHeader('X-Approved-Count', String(counts.APPROVED));
+        res.setHeader('X-Rejected-Count', String(counts.REJECTED));
+      }
+    } else {
+      const [fetchedRows]: any = await rowsQuery;
+      rows = fetchedRows;
+
+      if (typeof res.setHeader === 'function') {
+        res.setHeader('X-Total-Count', String(rows.length));
+      }
     }
 
-    res.setHeader('X-Total-Count', String(total));
-    res.setHeader('X-Pending-Count', String(counts.PENDING));
-    res.setHeader('X-Approved-Count', String(counts.APPROVED));
-    res.setHeader('X-Rejected-Count', String(counts.REJECTED));
+    await attachAdjustmentsToLeaves(rows, { includeAlternateDepartment: true });
+
     res.json(rows);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
