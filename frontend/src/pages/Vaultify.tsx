@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import api from '../utils/api';
 import { formatDateTime } from '../utils/dateFormat';
+import { isPreviewableMimeType, previewProtectedFile } from '../utils/filePreview';
 import { FormField, FormSelect, FormTextarea } from '../components/form';
 
 interface VaultFile {
@@ -97,15 +98,9 @@ export default function Vaultify() {
 
   const handlePreview = async (id: number) => {
     try {
-      const token = localStorage.getItem('accessToken');
-      const res = await fetch(`/api/vaultify/files/${id}/preview`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      window.open(url, '_blank');
-    } catch (error) {
-      alert('Failed to preview file');
+      await previewProtectedFile(`/api/vaultify/files/${id}/preview`);
+    } catch (error: any) {
+      alert(error?.message || 'Failed to preview file');
     }
   };
 
@@ -230,7 +225,7 @@ export default function Vaultify() {
                       <td className="px-4 py-3 text-sm">{file.file_size_kb} KB</td>
                       <td className="px-4 py-3 text-sm">{formatDateTime(file.uploaded_at)}</td>
                       <td className="px-4 py-3 text-sm space-x-2">
-                        {(file.mime_type.includes('pdf') || file.mime_type.includes('image')) && (
+                        {isPreviewableMimeType(file.mime_type) && (
                           <button
                             onClick={() => handlePreview(file.id)}
                             className="text-blue-600 hover:underline"
