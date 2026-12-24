@@ -220,7 +220,7 @@ export const updateUser = async (req: AuthRequest, res: Response) => {
     
     await connection.beginTransaction();
     
-    const [oldData]: any = await connection.execute('SELECT * FROM faculty WHERE id = ?', [id]);
+    const [oldData]: any = await connection.execute('SELECT * FROM faculty WHERE id = ? FOR UPDATE', [id]);
     
     if (oldData.length === 0) {
       await connection.rollback();
@@ -230,13 +230,26 @@ export const updateUser = async (req: AuthRequest, res: Response) => {
     let role_id = oldData[0].role_id;
     if (role) {
       const [roleResult]: any = await connection.execute('SELECT id FROM roles WHERE name = ?', [role]);
+      if (roleResult.length === 0) {
+        await connection.rollback();
+        return res.status(400).json({ error: 'Invalid role' });
+      }
       role_id = roleResult[0].id;
     }
+
+    const roleChanged = Number(role_id) !== Number(oldData[0].role_id);
     
-    await connection.execute(
-      `UPDATE faculty SET department = ?, designation = ?, faculty_type_id = ?, role_id = ? WHERE id = ?`,
-      [department, designation, faculty_type_id, role_id, id]
-    );
+    if (roleChanged) {
+      await connection.execute(
+        `UPDATE faculty SET department = ?, designation = ?, faculty_type_id = ?, role_id = ?, token_version = token_version + 1 WHERE id = ?`,
+        [department, designation, faculty_type_id, role_id, id]
+      );
+    } else {
+      await connection.execute(
+        `UPDATE faculty SET department = ?, designation = ?, faculty_type_id = ?, role_id = ? WHERE id = ?`,
+        [department, designation, faculty_type_id, role_id, id]
+      );
+    }
     
     await connection.execute(
       `INSERT INTO admin_logs (admin_id, action_type, resource_type, resource_id, before_state, after_state, ip_address)
@@ -246,6 +259,9 @@ export const updateUser = async (req: AuthRequest, res: Response) => {
     );
     
     await connection.commit();
+    if (roleChanged) {
+      invalidateAuthStatusCache(id);
+    }
     res.json({ message: 'User updated successfully' });
   } catch (error: any) {
     await connection.rollback();
@@ -274,11 +290,19 @@ export const updateCredentials = async (req: AuthRequest, res: Response) => {
     if (password) {
       const hashedPassword = await bcrypt.hash(password, 10);
       await connection.execute(
-        'UPDATE faculty SET password_hash = ?, force_password_reset = ? WHERE id = ?',
+        'UPDATE faculty SET password_hash = ?, force_password_reset = ?, token_version = token_version + 1 WHERE id = ?',
         [hashedPassword, forceReset || false, id]
       );
     } else if (forceReset) {
-      await connection.execute('UPDATE faculty SET force_password_reset = TRUE WHERE id = ?', [id]);
+      await connection.execute(
+        'UPDATE faculty SET force_password_reset = TRUE, token_version = token_version + 1 WHERE id = ?',
+        [id]
+      );
+    } else {
+      await connection.execute(
+        'UPDATE faculty SET token_version = token_version + 1 WHERE id = ?',
+        [id]
+      );
     }
     
     await connection.execute(
@@ -387,8 +411,16 @@ export const promoteUser = async (req: AuthRequest, res: Response) => {
     }
     
     const [oldData]: any = await connection.execute('SELECT role_id FROM faculty WHERE id = ? FOR UPDATE', [id]);
+
+    if (oldData.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({ error: 'User not found' });
+    }
     
-    await connection.execute('UPDATE faculty SET role_id = ? WHERE id = ?', [roleResult[0].id, id]);
+    await connection.execute(
+      'UPDATE faculty SET role_id = ?, token_version = token_version + 1 WHERE id = ?',
+      [roleResult[0].id, id]
+    );
     
     await connection.execute(
       `INSERT INTO admin_logs (admin_id, action_type, resource_type, resource_id, before_state, after_state, ip_address)
@@ -397,6 +429,7 @@ export const promoteUser = async (req: AuthRequest, res: Response) => {
     );
     
     await connection.commit();
+    invalidateAuthStatusCache(id);
     res.json({ message: 'User role updated successfully' });
   } catch (error: any) {
     await connection.rollback();
@@ -414,6 +447,7 @@ export const forceLogout = async (req: AuthRequest, res: Response) => {
     
     await connection.beginTransaction();
     
+    await connection.execute('UPDATE faculty SET token_version = token_version + 1 WHERE id = ?', [id]);
     await connection.execute('UPDATE auth_tokens SET revoked = TRUE, revoked_at = NOW() WHERE faculty_id = ?', [id]);
     
     await connection.execute(
