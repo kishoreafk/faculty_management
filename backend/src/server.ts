@@ -11,32 +11,38 @@ import { verifyTables } from './utils/verifyTables.js';
 
 dotenv.config();
 
-export const app = express();
 const PORT = process.env.PORT || 5000;
 
-app.use(cors({
-  exposedHeaders: ['X-Total-Count', 'X-Pending-Count', 'X-Approved-Count', 'X-Rejected-Count']
-}));
-app.use(compression());
-app.use(express.json());
-app.use('/uploads', express.static('uploads'));
+export const createApp = () => {
+  const app = express();
 
-// Request logging middleware
-app.use((req, res, next) => {
-  console.log(`📨 ${req.method} ${req.path}`);
-  next();
-});
+  app.use(cors({
+    exposedHeaders: ['X-Total-Count', 'X-Pending-Count', 'X-Approved-Count', 'X-Rejected-Count']
+  }));
+  app.use(compression());
+  app.use(express.json());
 
-app.use('/api', routes);
-app.use(uploadErrorHandler);
+  // Request logging middleware
+  app.use((req, res, next) => {
+    console.log(`📨 ${req.method} ${req.path}`);
+    next();
+  });
 
-console.log('✅ Routes registered');
+  app.use('/api', routes);
+  app.use(uploadErrorHandler);
 
-app.get('/health', (req, res) => {
-  res.json({ status: 'OK', timestamp: new Date().toISOString() });
-});
+  console.log('✅ Routes registered');
 
-const startServer = async () => {
+  app.get('/health', (req, res) => {
+    res.json({ status: 'OK', timestamp: new Date().toISOString() });
+  });
+
+  return app;
+};
+
+export const app = createApp();
+
+export const startServer = async () => {
   try {
     await testConnection();
     await verifyTables();

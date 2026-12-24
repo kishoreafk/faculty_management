@@ -4,6 +4,11 @@ import { formatDateTime } from '../utils/dateFormat';
 import LoadingIndicator from '../components/LoadingIndicator';
 import { useToast } from '../components/ToastProvider';
 import { FormField, FormSelect, FormTextarea } from '../components/form';
+import {
+  ALLOWED_UPLOAD_ACCEPT,
+  UPLOAD_GUIDANCE_TEXT,
+  validateClientUploadFile,
+} from '../utils/uploadConstraints';
 
 interface TimetableFile {
   id: number;
@@ -25,6 +30,7 @@ export default function TimetableFiles() {
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [showUpload, setShowUpload] = useState(false);
+  const [fileError, setFileError] = useState<string | undefined>(undefined);
   const [formData, setFormData] = useState({
     title: '',
     description: '',
@@ -62,10 +68,36 @@ export default function TimetableFiles() {
     }
   };
 
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selectedFile = e.target.files?.[0] || null;
+    if (!selectedFile) {
+      setFileError(undefined);
+      setFormData({ ...formData, file: null });
+      return;
+    }
+
+    const validationError = validateClientUploadFile(selectedFile);
+    if (validationError) {
+      setFileError(validationError);
+      setFormData({ ...formData, file: null });
+      e.target.value = '';
+      return;
+    }
+
+    setFileError(undefined);
+    setFormData({ ...formData, file: selectedFile });
+  };
+
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.file) {
       toast.error('Please select a file');
+      return;
+    }
+
+    const validationError = validateClientUploadFile(formData.file);
+    if (validationError) {
+      setFileError(validationError);
       return;
     }
 
@@ -84,6 +116,7 @@ export default function TimetableFiles() {
       });
       toast.success('Timetable uploaded successfully');
       setShowUpload(false);
+      setFileError(undefined);
       setFormData({ 
         title: '', 
         description: '', 
@@ -135,7 +168,7 @@ export default function TimetableFiles() {
           <h1 className="text-3xl font-bold">My Timetables</h1>
           <button
             onClick={() => setShowUpload(!showUpload)}
-            className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700"
+            className="btn btn-primary"
           >
             {showUpload ? 'Cancel' : 'Upload Timetable'}
           </button>
@@ -153,17 +186,17 @@ export default function TimetableFiles() {
                 </p>
               </div>
               <div className="space-x-2">
-                {(assignedFile.mime_type?.includes('pdf') || assignedFile.mime_type?.includes('image')) && (
+                {isPreviewableMimeType(assignedFile.mime_type) && (
                   <button
                     onClick={() => handlePreview(assignedFile.assigned_timetable_file_id)}
-                    className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700"
+                    className="btn btn-primary"
                   >
                     Preview
                   </button>
                 )}
                 <button
                   onClick={() => handleDownload(assignedFile.assigned_timetable_file_id)}
-                  className="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700"
+                  className="btn btn-success"
                 >
                   Download
                 </button>
@@ -183,14 +216,14 @@ export default function TimetableFiles() {
                 value={formData.title}
                 onChange={(e) => setFormData({ ...formData, title: e.target.value })}
                 labelClassName="block text-sm font-medium mb-1"
-                className="w-full border rounded px-3 py-2"
+                className="form-input"
               />
               <FormTextarea
                 label="Description"
                 value={formData.description}
                 onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                 labelClassName="block text-sm font-medium mb-1"
-                className="w-full border rounded px-3 py-2"
+                className="form-input"
                 rows={3}
               />
               <div className="grid grid-cols-2 gap-4">
@@ -200,7 +233,7 @@ export default function TimetableFiles() {
                   value={formData.year}
                   onChange={(e) => setFormData({ ...formData, year: e.target.value })}
                   labelClassName="block text-sm font-medium mb-1"
-                  className="w-full border rounded px-3 py-2"
+                  className="form-input"
                 />
                 <FormField
                   label="Semester"
@@ -208,7 +241,7 @@ export default function TimetableFiles() {
                   value={formData.semester}
                   onChange={(e) => setFormData({ ...formData, semester: e.target.value })}
                   labelClassName="block text-sm font-medium mb-1"
-                  className="w-full border rounded px-3 py-2"
+                  className="form-input"
                   placeholder="e.g., Fall, Spring, 1, 2"
                 />
               </div>
@@ -217,7 +250,7 @@ export default function TimetableFiles() {
                 value={formData.visibility}
                 onChange={(e) => setFormData({ ...formData, visibility: e.target.value })}
                 labelClassName="block text-sm font-medium mb-1"
-                className="w-full border rounded px-3 py-2"
+                className="form-input"
               >
                 <option value="PRIVATE">Private</option>
                 <option value="DEPARTMENT">Department</option>
@@ -227,14 +260,15 @@ export default function TimetableFiles() {
                 label="File *"
                 type="file"
                 required
-                onChange={(e) => setFormData({ ...formData, file: e.target.files?.[0] || null })}
+                accept={ALLOWED_UPLOAD_ACCEPT}
+                onChange={handleFileChange}
                 labelClassName="block text-sm font-medium mb-1"
-                className="w-full border rounded px-3 py-2"
+                className="form-input"
               />
               <button
                 type="submit"
                 disabled={uploading}
-                className="bg-green-600 text-white px-6 py-2 rounded hover:bg-green-700 disabled:bg-gray-400"
+                className="btn btn-success px-6"
               >
                 {uploading ? 'Uploading...' : 'Upload'}
               </button>
@@ -279,7 +313,7 @@ export default function TimetableFiles() {
                       <td className="px-4 py-3 text-sm">{file.file_size_kb} KB</td>
                       <td className="px-4 py-3 text-sm">{formatDateTime(file.created_at)}</td>
                       <td className="px-4 py-3 text-sm space-x-2">
-                        {(file.mime_type.includes('pdf') || file.mime_type.includes('image')) && (
+                        {isPreviewableMimeType(file.mime_type) && (
                           <button
                             onClick={() => handlePreview(file.id)}
                             className="text-blue-600 hover:underline"
@@ -289,7 +323,7 @@ export default function TimetableFiles() {
                         )}
                         <button
                           onClick={() => handleDownload(file.id)}
-                          className="text-green-600 hover:underline"
+                          className="text-status-success hover:underline"
                         >
                           Download
                         </button>

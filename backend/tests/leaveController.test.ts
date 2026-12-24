@@ -1,9 +1,12 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import http from 'node:http';
+import express from 'express';
 import { pool } from '../src/config/database.js';
 import {
   applyLeave,
   getLeaveApplications,
+  getLeaveBalance,
   getLeaveDetails,
   getPendingLeaves
 } from '../src/controllers/leaveController.js';
@@ -515,6 +518,399 @@ describe('leaveController batched queries and status filtering', () => {
       assert.equal(released, true);
       const insertQueries = queries.filter((q) => q.sql.includes('INSERT INTO leave_adjustments'));
       assert.equal(insertQueries.length, 0);
+    });
+
+    for (const testCase of [
+      {
+        name: 'negative total_days (-5)',
+        body: {
+          leave_type_id: 1,
+          start_date: '2026-07-01',
+          end_date: '2026-07-05',
+          total_days: -5,
+          reason: 'Negative days attack',
+          leave_category: 'FULL_DAY'
+        }
+      },
+      {
+        name: 'zero total_days (0)',
+        body: {
+          leave_type_id: 1,
+          start_date: '2026-07-01',
+          end_date: '2026-07-01',
+          total_days: 0,
+          reason: 'Zero days attack',
+          leave_category: 'FULL_DAY'
+        }
+      },
+      {
+        name: 'inverted date range (end_date < start_date)',
+        body: {
+          leave_type_id: 1,
+          start_date: '2026-07-05',
+          end_date: '2026-07-01',
+          reason: 'Inverted dates',
+          leave_category: 'FULL_DAY'
+        }
+      },
+      {
+        name: 'mismatched client total_days for FULL_DAY',
+        body: {
+          leave_type_id: 1,
+          start_date: '2026-07-01',
+          end_date: '2026-07-05',
+          total_days: 1,
+          reason: 'Under-reported days',
+          leave_category: 'FULL_DAY'
+        }
+      },
+      {
+        name: 'invalid calendar date (2026-02-30)',
+        body: {
+          leave_type_id: 1,
+          start_date: '2026-02-30',
+          end_date: '2026-03-01',
+          reason: 'Rollover date',
+          leave_category: 'FULL_DAY'
+        }
+      },
+      {
+        name: 'non-ISO date string',
+        body: {
+          leave_type_id: 1,
+          start_date: 'not-a-date',
+          end_date: '2026-07-05',
+          reason: 'Malformed date',
+          leave_category: 'FULL_DAY'
+        }
+      },
+      {
+        name: 'multi-day HALF_DAY request',
+        body: {
+          leave_type_id: 1,
+          start_date: '2026-07-01',
+          end_date: '2026-07-02',
+          reason: 'Invalid half day span',
+          leave_category: 'HALF_DAY'
+        }
+      },
+      {
+        name: 'invalid leave_category',
+        body: {
+          leave_type_id: 1,
+          start_date: '2026-07-01',
+          end_date: '2026-07-01',
+          reason: 'Unknown category',
+          leave_category: 'WEEKLY'
+        }
+      },
+      {
+        name: 'HOURLY request missing hours',
+        body: {
+          leave_type_id: 1,
+          start_date: '2026-07-01',
+          end_date: '2026-07-01',
+          reason: 'Missing hours',
+          leave_category: 'HOURLY'
+        }
+      },
+      {
+        name: 'HOURLY request with negative hours',
+        body: {
+          leave_type_id: 1,
+          start_date: '2026-07-01',
+          end_date: '2026-07-01',
+          hours: -2,
+          reason: 'Negative hours',
+          leave_category: 'HOURLY'
+        }
+      },
+      {
+        name: 'HOURLY request exceeding 8 hours',
+        body: {
+          leave_type_id: 1,
+          start_date: '2026-07-01',
+          end_date: '2026-07-01',
+          hours: 9,
+          reason: 'Too many hours',
+          leave_category: 'HOURLY'
+        }
+      },
+      {
+        name: 'multi-day HOURLY request',
+        body: {
+          leave_type_id: 1,
+          start_date: '2026-07-01',
+          end_date: '2026-07-02',
+          hours: 2,
+          reason: 'Multi-day hourly',
+          leave_category: 'HOURLY'
+        }
+      }
+    ]) {
+      it(`rejects ${testCase.name} with HTTP 400 and acquires 0 DB connections`, async () => {
+        let connectionRequested = false;
+        (pool as any).getConnection = async () => {
+          connectionRequested = true;
+          throw new Error('getConnection should not be called on invalid input');
+        };
+
+        const mockRes = createMockResponse();
+        await applyLeave(
+          {
+            user: { id: 10, role: 'FACULTY' },
+            body: testCase.body
+          } as any,
+          mockRes.res
+        );
+
+        assert.equal(mockRes.statusCode, 400);
+        assert.equal(typeof mockRes.body?.error, 'string');
+        assert.equal(connectionRequested, false);
+      });
+    }
+
+    it('computes FULL_DAY total_days on the server when client omits total_days', async () => {
+      const queries: RecordedQuery[] = [];
+      let committed = false;
+
+      (pool as any).getConnection = async () => ({
+        beginTransaction: async () => {},
+        commit: async () => {
+          committed = true;
+        },
+        rollback: async () => {},
+        release: () => {},
+        execute: async (sql: string, params?: any[]) => {
+          queries.push({ sql, params });
+          if (sql.includes('SELECT @leave_id as leave_id')) {
+            return [[{ leave_id: 91, result: 'SUCCESS' }]];
+          }
+          return [[]];
+        }
+      });
+
+      const mockRes = createMockResponse();
+      await applyLeave(
+        {
+          user: { id: 10, role: 'FACULTY' },
+          body: {
+            leave_type_id: 1,
+            start_date: '2026-07-01',
+            end_date: '2026-07-05',
+            reason: 'Family function',
+            leave_category: 'FULL_DAY'
+          }
+        } as any,
+        mockRes.res
+      );
+
+      assert.equal(mockRes.statusCode, 200);
+      assert.equal(committed, true);
+      assert.equal(queries[0].params?.[4], 5);
+      assert.equal(queries[0].params?.[6], 'FULL_DAY');
+    });
+
+    it('computes HALF_DAY as 0.5 days on the server for a single-day request', async () => {
+      const queries: RecordedQuery[] = [];
+      let committed = false;
+
+      (pool as any).getConnection = async () => ({
+        beginTransaction: async () => {},
+        commit: async () => {
+          committed = true;
+        },
+        rollback: async () => {},
+        release: () => {},
+        execute: async (sql: string, params?: any[]) => {
+          queries.push({ sql, params });
+          if (sql.includes('SELECT @leave_id as leave_id')) {
+            return [[{ leave_id: 92, result: 'SUCCESS' }]];
+          }
+          return [[]];
+        }
+      });
+
+      const mockRes = createMockResponse();
+      await applyLeave(
+        {
+          user: { id: 10, role: 'FACULTY' },
+          body: {
+            leave_type_id: 1,
+            start_date: '2026-07-01',
+            end_date: '2026-07-01',
+            reason: 'Doctor appointment',
+            leave_category: 'HALF_DAY'
+          }
+        } as any,
+        mockRes.res
+      );
+
+      assert.equal(mockRes.statusCode, 200);
+      assert.equal(committed, true);
+      assert.equal(queries[0].params?.[4], 0.5);
+      assert.equal(queries[0].params?.[6], 'HALF_DAY');
+    });
+
+    it('computes HOURLY fractional days on the server from explicit positive hours', async () => {
+      const queries: RecordedQuery[] = [];
+      let committed = false;
+
+      (pool as any).getConnection = async () => ({
+        beginTransaction: async () => {},
+        commit: async () => {
+          committed = true;
+        },
+        rollback: async () => {},
+        release: () => {},
+        execute: async (sql: string, params?: any[]) => {
+          queries.push({ sql, params });
+          if (sql.includes('SELECT @leave_id as leave_id')) {
+            return [[{ leave_id: 93, result: 'SUCCESS' }]];
+          }
+          return [[]];
+        }
+      });
+
+      const mockRes = createMockResponse();
+      await applyLeave(
+        {
+          user: { id: 10, role: 'FACULTY' },
+          body: {
+            leave_type_id: 1,
+            start_date: '2026-07-01',
+            end_date: '2026-07-01',
+            hours: 2,
+            reason: 'Short errand',
+            leave_category: 'HOURLY'
+          }
+        } as any,
+        mockRes.res
+      );
+
+      assert.equal(mockRes.statusCode, 200);
+      assert.equal(committed, true);
+      assert.equal(queries[0].params?.[4], 0.25);
+      assert.equal(queries[0].params?.[6], 'HOURLY');
+    });
+
+    it('maps INVALID_DAYS from sp_apply_leave to HTTP 400 and rolls back', async () => {
+      let rolledBack = false;
+      let committed = false;
+      let released = false;
+
+      (pool as any).getConnection = async () => ({
+        beginTransaction: async () => {},
+        commit: async () => {
+          committed = true;
+        },
+        rollback: async () => {
+          rolledBack = true;
+        },
+        release: () => {
+          released = true;
+        },
+        execute: async (sql: string) => {
+          if (sql.includes('SELECT @leave_id as leave_id')) {
+            return [[{ leave_id: null, result: 'INVALID_DAYS' }]];
+          }
+          return [[]];
+        }
+      });
+
+      const mockRes = createMockResponse();
+      await applyLeave(
+        {
+          user: { id: 10, role: 'FACULTY' },
+          body: {
+            leave_type_id: 1,
+            start_date: '2026-07-01',
+            end_date: '2026-07-02',
+            reason: 'Defensive DB rejection test'
+          }
+        } as any,
+        mockRes.res
+      );
+
+      assert.equal(mockRes.statusCode, 400);
+      assert.deepEqual(mockRes.body, {
+        error: 'Invalid leave dates or total days must be greater than zero'
+      });
+      assert.equal(rolledBack, true);
+      assert.equal(committed, false);
+      assert.equal(released, true);
+    });
+
+    it('POST /api/leave/apply rejects total_days: -5 with HTTP 400 and keeps balance reserved unchanged', async () => {
+      let reserved = 0;
+      const balance = 2;
+
+      (pool as any).execute = async (sql: string) => {
+        if (sql.includes('FROM leave_balances')) {
+          return [[{ leave_type_id: 1, balance, reserved, available: balance - reserved }]];
+        }
+        throw new Error(`Unexpected pool.execute: ${sql}`);
+      };
+
+      (pool as any).getConnection = async () => ({
+        beginTransaction: async () => {},
+        commit: async () => {},
+        rollback: async () => {},
+        release: () => {},
+        execute: async (sql: string, params?: any[]) => {
+          if (sql.includes('CALL sp_apply_leave')) {
+            const totalDays = params?.[4];
+            if (totalDays > 0 && balance - reserved >= totalDays) {
+              reserved += totalDays;
+            }
+          }
+          if (sql.includes('SELECT @leave_id as leave_id')) {
+            return [[{ leave_id: null, result: 'INSUFFICIENT_BALANCE' }]];
+          }
+          return [[]];
+        }
+      });
+
+      const app = express();
+      app.use(express.json());
+      app.use((req: any, _res, next) => {
+        req.user = { id: 10, role: 'FACULTY' };
+        next();
+      });
+      app.post('/api/leave/apply', applyLeave as any);
+      app.get('/api/leave/balance', getLeaveBalance as any);
+
+      const server = http.createServer(app);
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+      const { port } = server.address() as { port: number };
+      const baseUrl = `http://127.0.0.1:${port}`;
+
+      try {
+        const negRes = await fetch(`${baseUrl}/api/leave/apply`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            leave_type_id: 1,
+            start_date: '2026-07-01',
+            end_date: '2026-07-05',
+            total_days: -5,
+            reason: 'Verification test: negative total_days',
+            leave_category: 'FULL_DAY'
+          })
+        });
+
+        assert.equal(negRes.status, 400);
+
+        const balRes = await fetch(`${baseUrl}/api/leave/balance`);
+        assert.equal(balRes.status, 200);
+        const balances = (await balRes.json()) as any[];
+        assert.equal(balances[0].reserved, 0);
+        assert.equal(balances[0].available, 2);
+      } finally {
+        await new Promise<void>((resolve, reject) =>
+          server.close((err) => (err ? reject(err) : resolve()))
+        );
+      }
     });
   });
 

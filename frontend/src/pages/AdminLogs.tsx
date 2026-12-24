@@ -57,7 +57,7 @@ export default function AdminLogs() {
   }, [filters]);
 
   const getActionColor = (action: string) => {
-    if (action.includes('APPROVE')) return 'text-green-600';
+    if (action.includes('APPROVE')) return 'text-status-success';
     if (action.includes('REJECT')) return 'text-red-600';
     if (action.includes('DELETE')) return 'text-red-600';
     if (action.includes('EDIT')) return 'text-blue-600';
@@ -76,7 +76,7 @@ export default function AdminLogs() {
               value={filters.resource_type}
               onChange={(e) => setFilters({ ...filters, resource_type: e.target.value, page: 1 })}
               labelClassName="block text-sm font-medium mb-1"
-              className="w-full px-4 py-2 border rounded-lg"
+              className="form-input px-4"
             >
               <option value="">All</option>
               <option value="leave_application">Leave Application</option>
@@ -92,7 +92,7 @@ export default function AdminLogs() {
               onChange={(e) => setActionTypeInput(e.target.value)}
               placeholder="e.g., APPROVE, REJECT, USER..."
               labelClassName="block text-sm font-medium mb-1"
-              className="w-full px-4 py-2 border rounded-lg"
+              className="form-input px-4"
             />
             <FormField
               label="From Date"
@@ -100,7 +100,7 @@ export default function AdminLogs() {
               value={filters.from}
               onChange={(e) => setFilters({ ...filters, from: e.target.value, page: 1 })}
               labelClassName="block text-sm font-medium mb-1"
-              className="w-full px-4 py-2 border rounded-lg"
+              className="form-input px-4"
             />
             <FormField
               label="To Date"
@@ -108,7 +108,7 @@ export default function AdminLogs() {
               value={filters.to}
               onChange={(e) => setFilters({ ...filters, to: e.target.value, page: 1 })}
               labelClassName="block text-sm font-medium mb-1"
-              className="w-full px-4 py-2 border rounded-lg"
+              className="form-input px-4"
             />
           </div>
         </div>

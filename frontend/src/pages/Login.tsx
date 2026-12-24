@@ -141,7 +141,7 @@ export default function Login() {
         >
           <p className="text-sm text-secondary-600">
             New faculty?{' '}
-            <a href="/signup" className="text-primary-600 hover:text-primary-700 font-semibold hover:underline transition-colors">
+            <a href="/signup" className="link-inline font-semibold">
               Create an account
             </a>
           </p>

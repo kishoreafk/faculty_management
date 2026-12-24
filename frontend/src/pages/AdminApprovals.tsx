@@ -96,7 +96,7 @@ export default function AdminApprovals() {
                       labelClassName="block text-sm font-medium text-gray-700 mb-2"
                       value={selectedRole[faculty.id] || 'FACULTY'}
                       onChange={(e) => setSelectedRole({...selectedRole, [faculty.id]: e.target.value})}
-                      className="px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                      className="form-input w-auto"
                     >
                       <option value="FACULTY">FACULTY</option>
                       <option value="HOD">HOD</option>
@@ -107,7 +107,7 @@ export default function AdminApprovals() {
                     <button
                       onClick={() => handleApprove(faculty.id)}
                       disabled={loading}
-                      className="flex items-center gap-2 bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 disabled:opacity-50"
+                      className="btn btn-success gap-2"
                     >
                       <CheckCircle size={18} />
                       Approve
@@ -115,7 +115,7 @@ export default function AdminApprovals() {
                     <button
                       onClick={() => setShowRejectModal(faculty.id)}
                       disabled={loading}
-                      className="flex items-center gap-2 bg-red-600 text-white px-4 py-2 rounded-lg hover:bg-red-700 disabled:opacity-50"
+                      className="btn btn-danger gap-2"
                     >
                       <XCircle size={18} />
                       Reject
@@ -129,46 +129,48 @@ export default function AdminApprovals() {
       </div>
 
       {/* Reject Modal */}
-      {showRejectModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="bg-white p-6 rounded-lg shadow-xl max-w-md w-full mx-4"
+      <Modal
+        open={showRejectModal !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setShowRejectModal(null);
+            setRejectReason('');
+          }
+        }}
+        title="Reject Faculty Registration"
+        description="Please provide a reason for rejection:"
+        descriptionClassName="text-gray-600 mb-4"
+        maxWidthClassName="max-w-md"
+      >
+        <FormTextarea
+          label="Reason for rejection"
+          hideLabel
+          value={rejectReason}
+          onChange={(e) => setRejectReason(e.target.value)}
+          className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+          rows={4}
+          placeholder="Enter reason for rejection..."
+        />
+        <div className="flex gap-3 mt-4">
+          <button
+            onClick={() => showRejectModal !== null && handleReject(showRejectModal)}
+            disabled={loading || !rejectReason.trim()}
+            className="flex-1 bg-red-600 text-white py-2 rounded-lg hover:bg-red-700 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2"
           >
-            <h2 className="text-xl font-bold mb-4">Reject Faculty Registration</h2>
-            <p className="text-gray-600 mb-4">Please provide a reason for rejection:</p>
-            <FormTextarea
-              label="Reason for rejection"
-              hideLabel
-              value={rejectReason}
-              onChange={(e) => setRejectReason(e.target.value)}
-              className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-              rows={4}
-              placeholder="Enter reason for rejection..."
-            />
-            <div className="flex gap-3 mt-4">
-              <button
-                onClick={() => handleReject(showRejectModal)}
-                disabled={loading || !rejectReason.trim()}
-                className="flex-1 bg-red-600 text-white py-2 rounded-lg hover:bg-red-700 disabled:opacity-50"
-              >
-                Confirm Reject
-              </button>
-              <button
-                onClick={() => {
-                  setShowRejectModal(null);
-                  setRejectReason('');
-                }}
-                disabled={loading}
-                className="flex-1 bg-gray-300 text-gray-700 py-2 rounded-lg hover:bg-gray-400 disabled:opacity-50"
-              >
-                Cancel
-              </button>
-            </div>
-          </motion.div>
+            Confirm Reject
+          </button>
+          <button
+            onClick={() => {
+              setShowRejectModal(null);
+              setRejectReason('');
+            }}
+            disabled={loading}
+            className="flex-1 bg-gray-300 text-gray-700 py-2 rounded-lg hover:bg-gray-400 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+          >
+            Cancel
+          </button>
         </div>
-      )}
+      </Modal>
     </div>
   );
 }
