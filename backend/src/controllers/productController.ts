@@ -144,9 +144,30 @@ export const deleteProductRequest = async (req: AuthRequest, res: Response) => {
   }
 };
 
+const PRODUCT_REVIEWER_ROLES = new Set(['ADMIN', 'SUPER_ADMIN']);
+
+const parsePositiveIntId = (value: unknown): number | null => {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const trimmed = value.trim();
+  if (!/^\d+$/.test(trimmed)) {
+    return null;
+  }
+  const parsed = Number(trimmed);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+};
+
 export const getProductRequestDetails = async (req: AuthRequest, res: Response) => {
   try {
-    const { id } = req.params;
+    if (!req.user) {
+      return res.status(403).json({ error: 'Unauthorized' });
+    }
+
+    const requestId = parsePositiveIntId(req.params.id);
+    if (requestId === null) {
+      return res.status(400).json({ error: 'Invalid product request ID' });
+    }
     
     const [[request]]: any = await pool.execute(
       `SELECT pr.*, f.name as faculty_name, f.employee_id, f.department, f.designation, f.email,
@@ -155,11 +176,17 @@ export const getProductRequestDetails = async (req: AuthRequest, res: Response) 
        JOIN faculty f ON pr.faculty_id = f.id
        LEFT JOIN faculty a ON pr.admin_id = a.id
        WHERE pr.id = ?`,
-      [id]
+      [requestId]
     );
     
     if (!request) {
       return res.status(404).json({ error: 'Product request not found' });
+    }
+
+    const isOwner = request.faculty_id != null && Number(request.faculty_id) === Number(req.user.id);
+    const isAuthorizedReviewer = PRODUCT_REVIEWER_ROLES.has(req.user.role);
+    if (!isOwner && !isAuthorizedReviewer) {
+      return res.status(403).json({ error: 'Unauthorized' });
     }
     
     res.json(request);

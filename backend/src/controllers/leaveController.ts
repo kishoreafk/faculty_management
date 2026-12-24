@@ -413,9 +413,30 @@ export const getMyAdjustments = async (req: AuthRequest, res: Response) => {
   }
 };
 
+const LEAVE_REVIEWER_ROLES = new Set(['ADMIN', 'SUPER_ADMIN', 'HOD']);
+
+const parsePositiveIntId = (value: unknown): number | null => {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const trimmed = value.trim();
+  if (!/^\d+$/.test(trimmed)) {
+    return null;
+  }
+  const parsed = Number(trimmed);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+};
+
 export const getLeaveDetails = async (req: AuthRequest, res: Response) => {
   try {
-    const { id } = req.params;
+    if (!req.user) {
+      return res.status(403).json({ error: 'Unauthorized' });
+    }
+
+    const leaveId = parsePositiveIntId(req.params.id);
+    if (leaveId === null) {
+      return res.status(400).json({ error: 'Invalid leave application ID' });
+    }
     
     const [[leave]]: any = await pool.execute(
       `SELECT la.*, lt.name as leave_type, lt.code as leave_code,
@@ -428,11 +449,17 @@ export const getLeaveDetails = async (req: AuthRequest, res: Response) => {
        JOIN faculty_types ft ON f.faculty_type_id = ft.id
        LEFT JOIN faculty r ON la.reviewer_id = r.id
        WHERE la.id = ?`,
-      [id]
+      [leaveId]
     );
     
     if (!leave) {
       return res.status(404).json({ error: 'Leave application not found' });
+    }
+
+    const isOwner = leave.faculty_id != null && Number(leave.faculty_id) === Number(req.user.id);
+    const isAuthorizedReviewer = LEAVE_REVIEWER_ROLES.has(req.user.role);
+    if (!isOwner && !isAuthorizedReviewer) {
+      return res.status(403).json({ error: 'Unauthorized' });
     }
     
     const [adjustments] = await pool.execute(
@@ -442,7 +469,7 @@ export const getLeaveDetails = async (req: AuthRequest, res: Response) => {
        JOIN faculty f ON ladj.alternate_faculty_id = f.id
        WHERE ladj.leave_application_id = ?
        ORDER BY ladj.adjustment_date, ladj.period`,
-      [id]
+      [leaveId]
     );
     
     leave.adjustments = adjustments;
