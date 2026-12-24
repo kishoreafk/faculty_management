@@ -1,6 +1,6 @@
 import { Response } from 'express';
 import { pool } from '../config/database.js';
-import { AuthRequest } from '../middleware/auth.js';
+import { AuthRequest, invalidateAuthStatusCache } from '../middleware/auth.js';
 import bcrypt from 'bcrypt';
 
 export const getAllUsers = async (req: AuthRequest, res: Response) => {
@@ -31,16 +31,7 @@ export const getAllUsers = async (req: AuthRequest, res: Response) => {
       params.push(department);
     }
     
-    console.log('🔍 Count query:', `SELECT COUNT(*) as total FROM faculty f JOIN roles r ON f.role_id = r.id ${whereClause}`);
-    console.log('🔍 Params:', params);
-    
-    const [countResult]: any = await pool.execute(
-      `SELECT COUNT(*) as total FROM faculty f JOIN roles r ON f.role_id = r.id ${whereClause}`,
-      params
-    );
-    
-    console.log('✅ Count result:', countResult[0].total);
-    
+    const countQuery = `SELECT COUNT(*) as total FROM faculty f JOIN roles r ON f.role_id = r.id ${whereClause}`;
     const limit = parseInt(pageSize as string, 10);
     const offsetInt = parseInt(page as string, 10) > 0 ? (parseInt(page as string, 10) - 1) * limit : 0;
     
@@ -54,11 +45,17 @@ export const getAllUsers = async (req: AuthRequest, res: Response) => {
        ORDER BY f.approved ASC, f.name
        LIMIT ${limit} OFFSET ${offsetInt}`;
     
+    console.log('🔍 Count query:', countQuery);
+    console.log('🔍 Params:', params);
     console.log('🔍 Main query:', mainQuery);
     console.log('🔍 Main params:', params);
     
-    const [rows] = await pool.execute(mainQuery, params);
+    const [[countResult], [rows]]: any = await Promise.all([
+      pool.execute(countQuery, [...params]),
+      pool.execute(mainQuery, [...params])
+    ]);
     
+    console.log('✅ Count result:', countResult[0].total);
     console.log('✅ Rows fetched:', Array.isArray(rows) ? rows.length : 0);
     
     res.json({
@@ -93,24 +90,28 @@ export const getUserById = async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: 'User not found' });
     }
     
-    const [balances] = await pool.execute(
-      `SELECT lb.*, lt.name, lt.code FROM leave_balances lb
-       JOIN leave_types lt ON lb.leave_type_id = lt.id
-       WHERE lb.faculty_id = ? AND lb.year = YEAR(CURDATE())`,
-      [id]
-    );
-    
-    const [pendingLeave] = await pool.execute(
-      `SELECT la.*, lt.name as leave_type FROM leave_applications la
-       JOIN leave_types lt ON la.leave_type_id = lt.id
-       WHERE la.faculty_id = ? AND la.status = 'PENDING'`,
-      [id]
-    );
-    
-    const [pendingProducts] = await pool.execute(
-      `SELECT * FROM product_requests WHERE faculty_id = ? AND status = 'PENDING'`,
-      [id]
-    );
+    const [
+      [balances],
+      [pendingLeave],
+      [pendingProducts]
+    ] = await Promise.all([
+      pool.execute(
+        `SELECT lb.*, lt.name, lt.code FROM leave_balances lb
+         JOIN leave_types lt ON lb.leave_type_id = lt.id
+         WHERE lb.faculty_id = ? AND lb.year = YEAR(CURDATE())`,
+        [id]
+      ),
+      pool.execute(
+        `SELECT la.*, lt.name as leave_type FROM leave_applications la
+         JOIN leave_types lt ON la.leave_type_id = lt.id
+         WHERE la.faculty_id = ? AND la.status = 'PENDING'`,
+        [id]
+      ),
+      pool.execute(
+        `SELECT * FROM product_requests WHERE faculty_id = ? AND status = 'PENDING'`,
+        [id]
+      )
+    ]);
     
     console.log('✅ User data fetched successfully');
     
@@ -251,6 +252,7 @@ export const updateCredentials = async (req: AuthRequest, res: Response) => {
     );
     
     await connection.commit();
+    invalidateAuthStatusCache(id);
     res.json({ message: 'Credentials updated and user logged out' });
   } catch (error: any) {
     await connection.rollback();
@@ -288,6 +290,7 @@ export const deleteUser = async (req: AuthRequest, res: Response) => {
     );
     
     await connection.commit();
+    invalidateAuthStatusCache(id);
     console.log('✅ User deleted successfully:', id);
     res.json({ message: 'User deleted successfully' });
   } catch (error: any) {
@@ -316,6 +319,7 @@ export const restoreUser = async (req: AuthRequest, res: Response) => {
     );
     
     await connection.commit();
+    invalidateAuthStatusCache(id);
     res.json({ message: 'User restored successfully' });
   } catch (error: any) {
     await connection.rollback();
@@ -378,6 +382,7 @@ export const forceLogout = async (req: AuthRequest, res: Response) => {
     );
     
     await connection.commit();
+    invalidateAuthStatusCache(id);
     res.json({ message: 'User sessions revoked successfully' });
   } catch (error: any) {
     await connection.rollback();
@@ -418,6 +423,7 @@ export const bulkDelete = async (req: AuthRequest, res: Response) => {
     }
     
     await connection.commit();
+    invalidateAuthStatusCache(ids);
     res.json({ message: 'Bulk delete completed', succeeded, failed });
   } catch (error: any) {
     await connection.rollback();
@@ -576,6 +582,7 @@ export const approveUser = async (req: AuthRequest, res: Response) => {
     );
     
     await connection.commit();
+    invalidateAuthStatusCache(id);
     res.json({ message: 'User approved successfully' });
   } catch (error: any) {
     await connection.rollback();
@@ -609,6 +616,7 @@ export const rejectUser = async (req: AuthRequest, res: Response) => {
     await connection.execute('CALL sp_permanent_delete_user(?, ?, ?)', [id, req.user!.id, reason || 'Registration rejected']);
     
     await connection.commit();
+    invalidateAuthStatusCache(id);
     res.json({ message: 'User registration rejected and removed' });
   } catch (error: any) {
     await connection.rollback();
@@ -637,6 +645,7 @@ export const permanentDelete = async (req: AuthRequest, res: Response) => {
     await connection.execute('CALL sp_permanent_delete_user(?, ?, ?)', [id, req.user!.id, reason]);
     
     await connection.commit();
+    invalidateAuthStatusCache(id);
     res.json({ message: 'User permanently deleted from database', user: users[0] });
   } catch (error: any) {
     await connection.rollback();
@@ -678,6 +687,7 @@ export const bulkPermanentDelete = async (req: AuthRequest, res: Response) => {
     }
     
     await connection.commit();
+    invalidateAuthStatusCache(ids);
     res.json({ message: 'Bulk permanent delete completed', succeeded, failed, deletedUsers });
   } catch (error: any) {
     await connection.rollback();
@@ -722,6 +732,7 @@ export const bulkApprove = async (req: AuthRequest, res: Response) => {
     }
     
     await connection.commit();
+    invalidateAuthStatusCache(ids);
     res.json({ message: 'Bulk approval completed', succeeded, failed });
   } catch (error: any) {
     await connection.rollback();
