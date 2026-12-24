@@ -3,6 +3,7 @@ import { pool } from '../config/database.js';
 import { AuthRequest, invalidateAuthStatusCache } from '../middleware/auth.js';
 import bcrypt from 'bcrypt';
 import { buildContainsLikePattern, buildPrefixLikePattern } from '../utils/searchQuery.js';
+import { SAFE_FACULTY_COLUMNS } from '../utils/facultyColumns.js';
 
 export const getAllUsers = async (req: AuthRequest, res: Response) => {
   try {
@@ -60,7 +61,7 @@ export const getAllUsers = async (req: AuthRequest, res: Response) => {
       countQuery = `SELECT COUNT(*) as total FROM (${matchedIdsSubquery}) matched_users`;
       countParams = unionParams;
 
-      mainQuery = `SELECT f.*, r.name as role_name, ft.name as faculty_type_name,
+      mainQuery = `SELECT ${SAFE_FACULTY_COLUMNS}, r.name as role_name, ft.name as faculty_type_name,
         (SELECT COUNT(*) FROM leave_applications la WHERE la.faculty_id = f.id AND la.status = 'PENDING') as pending_leave_count,
         (SELECT COUNT(*) FROM product_requests pr WHERE pr.faculty_id = f.id AND pr.status = 'PENDING') as pending_product_count
        FROM (${matchedIdsSubquery}) matched
@@ -74,7 +75,7 @@ export const getAllUsers = async (req: AuthRequest, res: Response) => {
       countQuery = `SELECT COUNT(*) as total FROM faculty f JOIN roles r ON f.role_id = r.id ${baseWhereClause}`;
       countParams = baseParams;
 
-      mainQuery = `SELECT f.*, r.name as role_name, ft.name as faculty_type_name,
+      mainQuery = `SELECT ${SAFE_FACULTY_COLUMNS}, r.name as role_name, ft.name as faculty_type_name,
         (SELECT COUNT(*) FROM leave_applications la WHERE la.faculty_id = f.id AND la.status = 'PENDING') as pending_leave_count,
         (SELECT COUNT(*) FROM product_requests pr WHERE pr.faculty_id = f.id AND pr.status = 'PENDING') as pending_product_count
        FROM faculty f
@@ -118,7 +119,7 @@ export const getUserById = async (req: AuthRequest, res: Response) => {
     console.log('📥 getUserById called for id:', id);
     
     const [users]: any = await pool.execute(
-      `SELECT f.*, r.name as role_name, ft.name as faculty_type_name
+      `SELECT ${SAFE_FACULTY_COLUMNS}, r.name as role_name, ft.name as faculty_type_name
        FROM faculty f
        JOIN roles r ON f.role_id = r.id
        JOIN faculty_types ft ON f.faculty_type_id = ft.id

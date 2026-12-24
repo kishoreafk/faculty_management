@@ -13,6 +13,7 @@ import {
 import { getAdminLogs } from '../src/controllers/adminLogsController.js';
 import { getMyFiles } from '../src/controllers/vaultifyController.js';
 import { getMyTimetables } from '../src/controllers/timetableFileController.js';
+import { SAFE_FACULTY_COLUMNS } from '../src/utils/facultyColumns.js';
 
 const originalExecute = pool.execute.bind(pool);
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -209,7 +210,7 @@ describe('adminUserController parallel read queries', () => {
     const rows = [{ id: 1, name: 'Dr. Ada', role_name: 'FACULTY' }];
     const tracker = stubPoolExecute((sql) => {
       if (sql.includes('SELECT COUNT(*) as total')) return [[{ total: 17 }], []];
-      if (sql.includes('SELECT f.*')) return [rows, []];
+      if (sql.includes(`SELECT ${SAFE_FACULTY_COLUMNS}`)) return [rows, []];
       throw new Error(`Unexpected SQL: ${sql}`);
     });
 

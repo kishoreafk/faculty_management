@@ -1,11 +1,12 @@
 import { Response } from 'express';
 import { pool } from '../config/database.js';
 import { AuthRequest, invalidateAuthStatusCache } from '../middleware/auth.js';
+import { SAFE_FACULTY_COLUMNS } from '../utils/facultyColumns.js';
 
 export const getPendingFaculty = async (req: AuthRequest, res: Response) => {
   try {
     const [rows] = await pool.execute(
-      `SELECT f.*, ft.name as faculty_type_name 
+      `SELECT ${SAFE_FACULTY_COLUMNS}, ft.name as faculty_type_name 
        FROM faculty f 
        JOIN faculty_types ft ON f.faculty_type_id = ft.id 
        WHERE f.approved = FALSE AND f.active = TRUE 
@@ -84,7 +85,7 @@ export const rejectFaculty = async (req: AuthRequest, res: Response) => {
 export const getAllFaculty = async (req: AuthRequest, res: Response) => {
   try {
     const [rows] = await pool.execute(
-      `SELECT f.*, ft.name as faculty_type_name, r.name as role_name 
+      `SELECT ${SAFE_FACULTY_COLUMNS}, ft.name as faculty_type_name, r.name as role_name 
        FROM faculty f 
        JOIN faculty_types ft ON f.faculty_type_id = ft.id 
        JOIN roles r ON f.role_id = r.id 

@@ -1,0 +1,26 @@
+export const SAFE_FACULTY_COLUMN_NAMES = [
+  'id',
+  'employee_id',
+  'name',
+  'email',
+  'role_id',
+  'faculty_type_id',
+  'department',
+  'designation',
+  'doj',
+  'gender',
+  'experience_years',
+  'qualification',
+  'profile_image',
+  'approved',
+  'active',
+  'deleted',
+  'deleted_at',
+  'created_by_admin',
+  'force_password_reset',
+  'last_login',
+  'created_at',
+  'assigned_timetable_file_id',
+] as const;
+
+export const SAFE_FACULTY_COLUMNS = SAFE_FACULTY_COLUMN_NAMES.map((col) => `f.${col}`).join(', ');
