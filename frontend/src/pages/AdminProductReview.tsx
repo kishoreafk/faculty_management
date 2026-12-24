@@ -88,7 +88,7 @@ export default function AdminProductReview() {
                 <div className="flex justify-between items-start">
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-2">
-                      <h3 className="text-xl font-semibold">{req.item_name}</h3>
+                      <h2 className="text-xl font-semibold">{req.item_name}</h2>
                       <span className={`text-xs px-2 py-1 rounded font-medium ${
                         req.status === 'PENDING' ? 'bg-yellow-100 text-yellow-800' :
                         req.status === 'APPROVED' ? 'bg-green-100 text-green-800' :

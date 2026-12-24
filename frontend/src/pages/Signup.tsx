@@ -3,6 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { motion } from 'framer-motion';
 import api from '../utils/api';
+import AuthLayout from '../components/AuthLayout';
 
 export default function Signup() {
   const { register, handleSubmit } = useForm();
@@ -27,22 +28,22 @@ export default function Signup() {
 
   if (success) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100 p-4">
+      <AuthLayout className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100 p-4">
         <motion.div
           initial={{ opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
           className="bg-white p-6 sm:p-8 rounded-2xl shadow-xl max-w-md text-center"
         >
           <div className="text-green-500 text-5xl sm:text-6xl mb-4">✓</div>
-          <h2 className="text-xl sm:text-2xl font-bold mb-2">Registration Submitted!</h2>
+          <h1 className="text-xl sm:text-2xl font-bold mb-2">Registration Submitted!</h1>
           <p className="text-sm sm:text-base text-gray-600">Your account is pending admin approval. You'll be notified once approved.</p>
         </motion.div>
-      </div>
+      </AuthLayout>
     );
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100 p-4">
+    <AuthLayout className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100 p-4">
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
@@ -96,6 +97,6 @@ export default function Signup() {
           Already have an account? <Link to="/login" className="text-blue-600 hover:underline font-medium">Login</Link>
         </p>
       </motion.div>
-    </div>
+    </AuthLayout>
   );
 }

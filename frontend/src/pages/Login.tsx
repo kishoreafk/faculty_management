@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { motion } from 'framer-motion';
 import api from '../utils/api';
+import AuthLayout from '../components/AuthLayout';
 
 export default function Login() {
   const { register, handleSubmit } = useForm();
@@ -30,7 +31,7 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-primary-50 via-accent-50 to-secondary-100 p-4 relative overflow-hidden">
+    <AuthLayout className="min-h-screen flex items-center justify-center bg-gradient-to-br from-primary-50 via-accent-50 to-secondary-100 p-4 relative overflow-hidden">
       {/* Background Pattern */}
       <div className="absolute inset-0 opacity-5">
         <div className="absolute top-20 left-20 w-32 h-32 bg-primary-500 rounded-full blur-3xl"></div>
@@ -130,6 +131,6 @@ export default function Login() {
           </p>
         </motion.div>
       </motion.div>
-    </div>
+    </AuthLayout>
   );
 }

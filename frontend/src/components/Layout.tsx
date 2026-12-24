@@ -4,6 +4,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Calendar, Package, FileText, LogOut, Menu, LayoutDashboard, Users, ClipboardList, FolderLock, Clock, Settings, User, Bell, ChevronDown, UserPlus } from 'lucide-react';
 import api from '../utils/api';
 import { formatDateTime } from '../utils/dateFormat';
+import SkipLink from './SkipLink';
+import { getRouteMeta } from '../config/routeMeta';
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<any>(null);
@@ -156,6 +158,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen bg-gray-200 flex">
+      <SkipLink />
       {/* Mobile Overlay */}
       <AnimatePresence>
         {sidebarOpen && (
@@ -182,11 +185,11 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             <div className="w-8 h-8 gradient-bg-primary rounded-lg flex items-center justify-center">
               <LayoutDashboard className="w-5 h-5 text-white" />
             </div>
-            <h1 className="text-xl font-bold text-gradient-primary">Faculty Portal</h1>
+            <span className="text-xl font-bold tracking-tight text-gradient-primary">Faculty Portal</span>
           </div>
         </div>
 
-        <nav className="flex-1 px-4 py-6 space-y-2 overflow-y-auto custom-scrollbar">
+        <nav aria-label="Primary navigation" className="flex-1 px-4 py-6 space-y-2 overflow-y-auto custom-scrollbar">
           {visibleModules.map((module, index) => (
             <motion.div
               key={module.path}
@@ -196,8 +199,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             >
               <Link
                 to={module.path}
+                aria-current={location.pathname === module.path ? 'page' : undefined}
                 onClick={() => window.innerWidth < 1024 && setSidebarOpen(false)}
-                className={`group flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 ${
+                className={`group flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 ${
                   location.pathname === module.path
                     ? 'gradient-bg-primary text-white shadow-medium'
                     : 'text-secondary-700 hover:bg-secondary-100 hover:shadow-soft'
@@ -255,7 +259,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             </button>
             <div>
               <h2 className="text-xl font-semibold text-secondary-900">
-                {modules.find(m => m.path === location.pathname)?.name || 'Dashboard'}
+                {getRouteMeta(location.pathname)?.headerLabel || 'Dashboard'}
               </h2>
               <p className="text-sm text-secondary-600">Welcome back, {profile?.name}</p>
             </div>
@@ -427,7 +431,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="flex-1 overflow-auto p-6">
+        <main id="main-content" tabIndex={-1} className="flex-1 overflow-auto p-6 scroll-pt-28 sm:scroll-pt-20 focus:outline-none">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}

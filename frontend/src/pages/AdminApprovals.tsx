@@ -78,7 +78,7 @@ export default function AdminApprovals() {
               >
                 <div className="flex justify-between items-start">
                   <div className="flex-1">
-                    <h3 className="text-xl font-semibold">{faculty.name}</h3>
+                    <h2 className="text-xl font-semibold">{faculty.name}</h2>
                     <div className="grid grid-cols-2 gap-4 mt-3 text-sm">
                       <div><span className="text-gray-500">Employee ID:</span> {faculty.employee_id}</div>
                       <div><span className="text-gray-500">Email:</span> {faculty.email}</div>
@@ -133,7 +133,7 @@ export default function AdminApprovals() {
             animate={{ opacity: 1, scale: 1 }}
             className="bg-white p-6 rounded-lg shadow-xl max-w-md w-full mx-4"
           >
-            <h3 className="text-xl font-bold mb-4">Reject Faculty Registration</h3>
+            <h2 className="text-xl font-bold mb-4">Reject Faculty Registration</h2>
             <p className="text-gray-600 mb-4">Please provide a reason for rejection:</p>
             <textarea
               value={rejectReason}
