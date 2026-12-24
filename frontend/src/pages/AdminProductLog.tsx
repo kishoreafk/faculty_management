@@ -72,19 +72,19 @@ export default function AdminProductLog() {
               value: 'ALL',
               label: 'All',
               count: allProcessedCount,
-              activeClassName: 'bg-blue-600 text-white',
+              activeClassName: 'btn-primary',
             },
             {
               value: 'APPROVED',
               label: 'Approved',
               count: counts.approved,
-              activeClassName: 'bg-green-600 text-white',
+              activeClassName: 'btn-success',
             },
             {
               value: 'REJECTED',
               label: 'Rejected',
               count: counts.rejected,
-              activeClassName: 'bg-red-600 text-white',
+              activeClassName: 'btn-danger',
             },
           ]}
         />

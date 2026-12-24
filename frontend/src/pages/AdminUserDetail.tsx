@@ -181,19 +181,19 @@ export default function AdminUserDetail() {
             <div className="space-y-2">
               <button
                 onClick={() => setShowPasswordModal(true)}
-                className="w-full px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
+                className="btn btn-primary w-full"
               >
                 Change Password
               </button>
               <button
                 onClick={handlePromote}
-                className="w-full px-4 py-2 bg-purple-600 text-white rounded hover:bg-purple-700"
+                className="w-full px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700"
               >
                 Change Role
               </button>
               <button
                 onClick={handleForceLogout}
-                className="w-full px-4 py-2 bg-orange-600 text-white rounded hover:bg-orange-700"
+                className="btn btn-warning w-full"
               >
                 Force Logout
               </button>

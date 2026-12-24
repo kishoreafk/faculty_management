@@ -35,7 +35,7 @@ export default function Signup() {
           animate={{ opacity: 1, scale: 1 }}
           className="bg-white p-6 sm:p-8 rounded-2xl shadow-xl max-w-md text-center"
         >
-          <div className="text-green-500 text-5xl sm:text-6xl mb-4">✓</div>
+          <div className="text-status-success text-5xl sm:text-6xl mb-4">✓</div>
           <h1 className="text-xl sm:text-2xl font-bold mb-2">Registration Submitted!</h1>
           <p className="text-sm sm:text-base text-gray-600">Your account is pending admin approval. You'll be notified once approved.</p>
         </motion.div>
@@ -56,7 +56,7 @@ export default function Signup() {
             {...register('name')}
             label="Full Name"
             labelClassName="block text-sm font-medium mb-1.5"
-            className="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm sm:text-base"
+            className="form-input sm:px-4 text-sm sm:text-base"
             autoComplete="name"
             placeholder="John Doe"
             required
@@ -65,7 +65,7 @@ export default function Signup() {
             {...register('employee_id')}
             label="Employee ID"
             labelClassName="block text-sm font-medium mb-1.5"
-            className="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm sm:text-base"
+            className="form-input sm:px-4 text-sm sm:text-base"
             placeholder="EMP001"
             required
           />
@@ -76,7 +76,7 @@ export default function Signup() {
             autoComplete="email"
             containerClassName="sm:col-span-2"
             labelClassName="block text-sm font-medium mb-1.5"
-            className="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm sm:text-base"
+            className="form-input sm:px-4 text-sm sm:text-base"
             placeholder="john.doe@university.edu"
             required
           />
@@ -87,7 +87,7 @@ export default function Signup() {
             autoComplete="new-password"
             containerClassName="sm:col-span-2"
             labelClassName="block text-sm font-medium mb-1.5"
-            className="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm sm:text-base"
+            className="form-input sm:px-4 text-sm sm:text-base"
             placeholder="Minimum 6 characters"
             required
           />
@@ -95,7 +95,7 @@ export default function Signup() {
             {...register('faculty_type_id')}
             label="Faculty Type"
             labelClassName="block text-sm font-medium mb-1.5"
-            className="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm sm:text-base"
+            className="form-input sm:px-4 text-sm sm:text-base"
             required
           >
             <option value="">Select Type</option>
@@ -107,7 +107,7 @@ export default function Signup() {
             {...register('department')}
             label="Department"
             labelClassName="block text-sm font-medium mb-1.5"
-            className="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm sm:text-base"
+            className="form-input sm:px-4 text-sm sm:text-base"
             placeholder="Computer Science"
             required
           />
@@ -116,7 +116,7 @@ export default function Signup() {
             label="Designation"
             autoComplete="organization-title"
             labelClassName="block text-sm font-medium mb-1.5"
-            className="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm sm:text-base"
+            className="form-input sm:px-4 text-sm sm:text-base"
             placeholder="Assistant Professor"
             required
           />
@@ -125,16 +125,16 @@ export default function Signup() {
             label="Date of Joining"
             type="date"
             labelClassName="block text-sm font-medium mb-1.5"
-            className="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm sm:text-base"
+            className="form-input sm:px-4 text-sm sm:text-base"
             required
           />
-          {error && <p className="sm:col-span-2 text-red-500 text-sm bg-red-50 p-3 rounded">{error}</p>}
-          <button type="submit" className="sm:col-span-2 bg-blue-600 text-white py-2.5 sm:py-3 rounded-lg hover:bg-blue-700 transition font-medium text-sm sm:text-base">
+          {error && <p className="sm:col-span-2 text-red-700 text-sm bg-red-50 p-3 rounded">{error}</p>}
+          <button type="submit" className="btn btn-primary sm:col-span-2 py-2.5 sm:py-3 text-sm sm:text-base">
             Register
           </button>
         </form>
         <p className="text-center mt-4 sm:mt-6 text-xs sm:text-sm text-gray-600">
-          Already have an account? <Link to="/login" className="text-blue-600 hover:underline font-medium">Login</Link>
+          Already have an account? <Link to="/login" className="link-inline font-medium">Login</Link>
         </p>
       </motion.div>
     </AuthLayout>

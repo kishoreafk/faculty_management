@@ -81,7 +81,7 @@ export default function AdminProductReview() {
           </div>
           <button
             onClick={() => navigate('/admin/product-log')}
-            className="bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700 transition font-medium"
+            className="btn btn-primary px-6"
           >
             📋 View Product Request Log
           </button>
@@ -129,7 +129,7 @@ export default function AdminProductReview() {
                       const res = await api.get(`/product-requests/${req.id}`);
                       setSelectedRequest(res.data);
                     }}
-                    className="ml-4 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700"
+                    className="btn btn-primary ml-4"
                   >
                     View Details
                   </button>

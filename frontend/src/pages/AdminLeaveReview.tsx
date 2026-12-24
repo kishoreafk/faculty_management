@@ -105,7 +105,7 @@ export default function AdminLeaveReview() {
           <h1 className="text-3xl font-bold">Leave Applications Review</h1>
           <button
             onClick={() => navigate('/admin/leave-log')}
-            className="bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700 transition font-medium"
+            className="btn btn-primary px-6"
           >
             📋 View Leave Request Log
           </button>
@@ -297,14 +297,14 @@ export default function AdminLeaveReview() {
                       <button
                         onClick={() => handleReview('APPROVED')}
                         disabled={loading}
-                        className="flex-1 bg-green-600 text-white py-3 rounded-lg hover:bg-green-700 transition font-medium disabled:bg-gray-400"
+                        className="btn btn-success flex-1 py-3"
                       >
                         ✓ Approve
                       </button>
                       <button
                         onClick={() => handleReview('REJECTED')}
                         disabled={loading}
-                        className="flex-1 bg-red-600 text-white py-3 rounded-lg hover:bg-red-700 transition font-medium disabled:bg-gray-400"
+                        className="btn btn-danger flex-1 py-3"
                       >
                         ✗ Reject
                       </button>

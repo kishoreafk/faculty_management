@@ -1,7 +1,13 @@
 import { useState, useEffect } from 'react';
 import api from '../utils/api';
 import { formatDateTime } from '../utils/dateFormat';
+import { isPreviewableMimeType, previewProtectedFile } from '../utils/filePreview';
 import { FormField, FormSelect, FormTextarea } from '../components/form';
+import {
+  ALLOWED_UPLOAD_ACCEPT,
+  UPLOAD_GUIDANCE_TEXT,
+  validateClientUploadFile,
+} from '../utils/uploadConstraints';
 
 interface VaultFile {
   id: number;
@@ -27,6 +33,7 @@ export default function Vaultify() {
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [showUpload, setShowUpload] = useState(false);
+  const [fileError, setFileError] = useState<string | undefined>(undefined);
   const [formData, setFormData] = useState({
     title: '',
     description: '',
@@ -61,10 +68,36 @@ export default function Vaultify() {
     }
   };
 
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selectedFile = e.target.files?.[0] || null;
+    if (!selectedFile) {
+      setFileError(undefined);
+      setFormData({ ...formData, file: null });
+      return;
+    }
+
+    const validationError = validateClientUploadFile(selectedFile);
+    if (validationError) {
+      setFileError(validationError);
+      setFormData({ ...formData, file: null });
+      e.target.value = '';
+      return;
+    }
+
+    setFileError(undefined);
+    setFormData({ ...formData, file: selectedFile });
+  };
+
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.file) {
       alert('Please select a file');
+      return;
+    }
+
+    const validationError = validateClientUploadFile(formData.file);
+    if (validationError) {
+      setFileError(validationError);
       return;
     }
 
@@ -82,6 +115,7 @@ export default function Vaultify() {
       });
       alert('File uploaded successfully');
       setShowUpload(false);
+      setFileError(undefined);
       setFormData({ title: '', description: '', category_id: '', visibility: 'PRIVATE', file: null });
       fetchFiles();
     } catch (error: any) {
@@ -97,15 +131,9 @@ export default function Vaultify() {
 
   const handlePreview = async (id: number) => {
     try {
-      const token = localStorage.getItem('accessToken');
-      const res = await fetch(`/api/vaultify/files/${id}/preview`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      window.open(url, '_blank');
-    } catch (error) {
-      alert('Failed to preview file');
+      await previewProtectedFile(`/api/vaultify/files/${id}/preview`);
+    } catch (error: any) {
+      alert(error?.message || 'Failed to preview file');
     }
   };
 
@@ -126,7 +154,7 @@ export default function Vaultify() {
           <h1 className="text-3xl font-bold">Vaultify - Document Safe</h1>
           <button
             onClick={() => setShowUpload(!showUpload)}
-            className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700"
+            className="btn btn-primary"
           >
             {showUpload ? 'Cancel' : 'Upload Document'}
           </button>
@@ -143,14 +171,14 @@ export default function Vaultify() {
                 value={formData.title}
                 onChange={(e) => setFormData({ ...formData, title: e.target.value })}
                 labelClassName="block text-sm font-medium mb-1"
-                className="w-full border rounded px-3 py-2"
+                className="form-input"
               />
               <FormTextarea
                 label="Description"
                 value={formData.description}
                 onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                 labelClassName="block text-sm font-medium mb-1"
-                className="w-full border rounded px-3 py-2"
+                className="form-input"
                 rows={3}
               />
               <FormSelect
@@ -158,7 +186,7 @@ export default function Vaultify() {
                 value={formData.category_id}
                 onChange={(e) => setFormData({ ...formData, category_id: e.target.value })}
                 labelClassName="block text-sm font-medium mb-1"
-                className="w-full border rounded px-3 py-2"
+                className="form-input"
               >
                 <option value="">Select Category</option>
                 {categories.map(cat => (
@@ -170,7 +198,7 @@ export default function Vaultify() {
                 value={formData.visibility}
                 onChange={(e) => setFormData({ ...formData, visibility: e.target.value })}
                 labelClassName="block text-sm font-medium mb-1"
-                className="w-full border rounded px-3 py-2"
+                className="form-input"
               >
                 <option value="PRIVATE">Private</option>
                 <option value="DEPARTMENT">Department</option>
@@ -180,14 +208,15 @@ export default function Vaultify() {
                 label="File *"
                 type="file"
                 required
-                onChange={(e) => setFormData({ ...formData, file: e.target.files?.[0] || null })}
+                accept={ALLOWED_UPLOAD_ACCEPT}
+                onChange={handleFileChange}
                 labelClassName="block text-sm font-medium mb-1"
-                className="w-full border rounded px-3 py-2"
+                className="form-input"
               />
               <button
                 type="submit"
                 disabled={uploading}
-                className="bg-green-600 text-white px-6 py-2 rounded hover:bg-green-700 disabled:bg-gray-400"
+                className="btn btn-success px-6"
               >
                 {uploading ? 'Uploading...' : 'Upload'}
               </button>
@@ -230,7 +259,7 @@ export default function Vaultify() {
                       <td className="px-4 py-3 text-sm">{file.file_size_kb} KB</td>
                       <td className="px-4 py-3 text-sm">{formatDateTime(file.uploaded_at)}</td>
                       <td className="px-4 py-3 text-sm space-x-2">
-                        {(file.mime_type.includes('pdf') || file.mime_type.includes('image')) && (
+                        {isPreviewableMimeType(file.mime_type) && (
                           <button
                             onClick={() => handlePreview(file.id)}
                             className="text-blue-600 hover:underline"
@@ -240,7 +269,7 @@ export default function Vaultify() {
                         )}
                         <button
                           onClick={() => handleDownload(file.id)}
-                          className="text-green-600 hover:underline"
+                          className="text-status-success hover:underline"
                         >
                           Download
                         </button>

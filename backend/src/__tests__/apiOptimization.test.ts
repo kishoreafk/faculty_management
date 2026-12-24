@@ -216,17 +216,32 @@ describe('API compression, column projections, and server-side pagination', () =
 
   before(async () => {
     process.env.JWT_SECRET = JWT_SECRET;
-    adminToken = jwt.sign({ id: 1, email: 'faculty1@example.edu', role: 'ADMIN' }, JWT_SECRET);
-    facultyToken = jwt.sign({ id: 2, email: 'faculty2@example.edu', role: 'FACULTY' }, JWT_SECRET);
+    adminToken = jwt.sign({ id: 1, email: 'faculty1@example.edu', role: 'ADMIN', tokenVersion: 1 }, JWT_SECRET);
+    facultyToken = jwt.sign({ id: 2, email: 'faculty2@example.edu', role: 'FACULTY', tokenVersion: 1 }, JWT_SECRET);
 
     (pool as any).execute = async (sql: string, params: any[] = []) => {
       recordedQueries.push({ sql, params });
       const normalized = sql.replace(/\s+/g, ' ').trim();
 
       // Auth lookup
-      if (normalized === 'SELECT id, active, deleted, approved FROM faculty WHERE id = ?') {
+      if (normalized.includes('FROM faculty f JOIN roles r ON f.role_id = r.id WHERE f.id = ?')) {
         const user = seededFaculty.find((f) => f.id === Number(params[0]));
-        return [user ? [{ id: user.id, active: user.active, deleted: user.deleted, approved: user.approved }] : [], []];
+        return [
+          user
+            ? [
+                {
+                  id: user.id,
+                  email: user.email,
+                  active: user.active,
+                  deleted: user.deleted,
+                  approved: user.approved,
+                  token_version: 1,
+                  role_name: user.role_name
+                }
+              ]
+            : [],
+          []
+        ];
       }
 
       // Grouped status counts for product_requests
