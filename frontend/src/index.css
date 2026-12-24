@@ -153,10 +153,15 @@ body {
   /* Smooth scrolling */
   html {
     scroll-behavior: smooth;
+    scroll-padding-top: 5rem;
   }
 
   /* Better touch targets for mobile */
   @media (max-width: 640px) {
+    html {
+      scroll-padding-top: 6.5rem;
+    }
+
     button, a, input, select, textarea {
       min-height: 44px;
     }
