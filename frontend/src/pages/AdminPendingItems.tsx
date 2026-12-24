@@ -3,6 +3,7 @@ import { Package, FileText } from 'lucide-react';
 import api from '../utils/api';
 import { formatDateTime } from '../utils/dateFormat';
 import DataTable, { RowActionButton, type DataTableColumn } from '../components/DataTable';
+import FilterTabs from '../components/FilterTabs';
 
 export default function AdminPendingItems() {
   const [tab, setTab] = useState<'leave' | 'product'>('leave');
@@ -88,27 +89,27 @@ export default function AdminPendingItems() {
         </div>
       </div>
 
-      <div className="flex flex-col sm:flex-row gap-3 sm:gap-4">
-        <button
-          onClick={() => setTab('leave')}
-          className={`btn ${tab === 'leave' ? 'btn-primary' : 'btn-secondary'} flex-1 sm:flex-none`}
-        >
-          Leave Applications
-        </button>
-        <button
-          onClick={() => setTab('product')}
-          className={`btn ${tab === 'product' ? 'btn-primary' : 'btn-secondary'} flex-1 sm:flex-none`}
-        >
-          Product Requests
-        </button>
-      </div>
+      <FilterTabs
+        ariaLabel="Pending item categories"
+        mode="tablist"
+        value={tab}
+        onChange={setTab}
+        className="flex flex-col sm:flex-row gap-3 sm:gap-4"
+        buttonClassName="btn flex-1 sm:flex-none"
+        activeClassName="btn-primary"
+        inactiveClassName="btn-secondary"
+        options={[
+          { value: 'leave', label: 'Leave Applications', id: 'pending-tab-leave' },
+          { value: 'product', label: 'Product Requests', id: 'pending-tab-product' },
+        ]}
+      />
 
       {loading ? (
         <div className="text-center py-8">Loading...</div>
       ) : (
         <>
           {tab === 'product' && (
-            <div className="card">
+            <div className="card" role="tabpanel" aria-labelledby="pending-tab-product">
               <DataTable
                 caption="Pending product requests"
                 data={productReqs}
@@ -200,7 +201,7 @@ export default function AdminPendingItems() {
           )}
 
           {tab === 'leave' && (
-            <div className="card">
+            <div className="card" role="tabpanel" aria-labelledby="pending-tab-leave">
               <DataTable
                 caption="Pending leave applications"
                 data={leaveApps}
