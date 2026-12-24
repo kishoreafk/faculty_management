@@ -136,7 +136,12 @@ const SAMPLE_FACULTY_ROWS: FacultyRow[] = [
 function createMockRes() {
   let statusCode = 200;
   let body: any = null;
+  const headers: Record<string, string> = {};
   const res: any = {
+    setHeader(name: string, value: string) {
+      headers[name.toLowerCase()] = value;
+      return res;
+    },
     status(code: number) {
       statusCode = code;
       return res;
@@ -150,6 +155,7 @@ function createMockRes() {
     res,
     getStatus: () => statusCode,
     getBody: () => body,
+    getHeader: (name: string) => headers[name.toLowerCase()],
   };
 }
 
@@ -232,17 +238,21 @@ describe('admin read handlers use SAFE_FACULTY_COLUMNS without wildcard faculty 
     const executedSql: string[] = [];
     (pool as any).execute = async (sql: string) => {
       executedSql.push(sql);
+      if (sql.includes('SELECT COUNT(*) as total')) {
+        return [[{ total: 1 }], []];
+      }
       return [[projectFacultyRow(sql, SAMPLE_FACULTY_ROWS[2])], []];
     };
 
-    const { res, getStatus, getBody } = createMockRes();
-    await getPendingFaculty({} as any, res);
+    const { res, getStatus, getBody, getHeader } = createMockRes();
+    await getPendingFaculty({ query: {} } as any, res);
 
     assert.equal(getStatus(), 200);
-    assert.equal(executedSql.length, 1);
-    assert.ok(executedSql[0].includes(`SELECT ${SAFE_FACULTY_COLUMNS}`));
-    assert.ok(!executedSql[0].includes('f.*'));
-    assert.ok(!executedSql[0].includes('password_hash'));
+    assert.equal(getHeader('x-total-count'), '1');
+    assert.equal(executedSql.length, 2);
+    assert.ok(executedSql[1].includes(`SELECT ${SAFE_FACULTY_COLUMNS}`));
+    assert.ok(!executedSql[1].includes('f.*'));
+    assert.ok(!executedSql[1].includes('password_hash'));
     assert.equal(getBody().length, 1);
     assert.equal(Object.prototype.hasOwnProperty.call(getBody()[0], 'password_hash'), false);
     assert.equal(getBody()[0].faculty_type_name, 'Assistant Professor');
@@ -252,17 +262,21 @@ describe('admin read handlers use SAFE_FACULTY_COLUMNS without wildcard faculty 
     const executedSql: string[] = [];
     (pool as any).execute = async (sql: string) => {
       executedSql.push(sql);
+      if (sql.includes('SELECT COUNT(*) as total')) {
+        return [[{ total: SAMPLE_FACULTY_ROWS.length }], []];
+      }
       return [SAMPLE_FACULTY_ROWS.map((row) => projectFacultyRow(sql, row)), []];
     };
 
-    const { res, getStatus, getBody } = createMockRes();
-    await getAllFaculty({} as any, res);
+    const { res, getStatus, getBody, getHeader } = createMockRes();
+    await getAllFaculty({ query: {} } as any, res);
 
     assert.equal(getStatus(), 200);
-    assert.equal(executedSql.length, 1);
-    assert.ok(executedSql[0].includes(`SELECT ${SAFE_FACULTY_COLUMNS}`));
-    assert.ok(!executedSql[0].includes('f.*'));
-    assert.ok(!executedSql[0].includes('password_hash'));
+    assert.equal(getHeader('x-total-count'), String(SAMPLE_FACULTY_ROWS.length));
+    assert.equal(executedSql.length, 2);
+    assert.ok(executedSql[1].includes(`SELECT ${SAFE_FACULTY_COLUMNS}`));
+    assert.ok(!executedSql[1].includes('f.*'));
+    assert.ok(!executedSql[1].includes('password_hash'));
     assert.equal(getBody().length, 3);
     for (const row of getBody()) {
       assert.equal(Object.prototype.hasOwnProperty.call(row, 'password_hash'), false);
