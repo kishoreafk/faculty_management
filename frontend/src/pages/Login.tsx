@@ -75,27 +75,23 @@ export default function Login() {
           onSubmit={handleSubmit(onSubmit)}
           className="space-y-6"
         >
-          <div>
-            <label className="form-label">Email Address</label>
-            <input
-              {...register('email')}
-              type="email"
-              className="form-input"
-              placeholder="your.email@university.edu"
-              required
-            />
-          </div>
+          <FormField
+            {...register('email')}
+            label="Email Address"
+            type="email"
+            autoComplete="email"
+            placeholder="your.email@university.edu"
+            required
+          />
 
-          <div>
-            <label className="form-label">Password</label>
-            <input
-              {...register('password')}
-              type="password"
-              className="form-input"
-              placeholder="Enter your password"
-              required
-            />
-          </div>
+          <FormField
+            {...register('password')}
+            label="Password"
+            type="password"
+            autoComplete="current-password"
+            placeholder="Enter your password"
+            required
+          />
 
           {error && (
             <motion.div

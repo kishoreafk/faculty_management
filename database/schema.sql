@@ -96,7 +96,8 @@ CREATE TABLE faculty (
   INDEX idx_email (email),
   INDEX idx_employee_id (employee_id),
   INDEX idx_department (department),
-  INDEX idx_deleted (deleted)
+  INDEX idx_approved_active_created (approved, active, created_at),
+  INDEX idx_deleted_active_approved_name (deleted, active, approved, name)
 );
 
 CREATE TABLE faculty_history (
@@ -257,7 +258,8 @@ CREATE TABLE leave_balances (
   UNIQUE KEY unique_balance (faculty_id, leave_type_id, year),
   FOREIGN KEY (faculty_id) REFERENCES faculty(id),
   FOREIGN KEY (leave_type_id) REFERENCES leave_types(id),
-  INDEX idx_faculty_year (faculty_id, year)
+  INDEX idx_faculty_year (faculty_id, year),
+  INDEX idx_year_faculty (year, faculty_id)
 );
 
 CREATE TABLE leave_accrual_history (
@@ -301,7 +303,8 @@ CREATE TABLE leave_applications (
   FOREIGN KEY (form_id) REFERENCES form_definitions(id),
   FOREIGN KEY (reviewer_id) REFERENCES faculty(id),
   INDEX idx_faculty_dates (faculty_id, start_date, end_date),
-  INDEX idx_status (status)
+  INDEX idx_faculty_status_created (faculty_id, status, created_at),
+  INDEX idx_status_created (status, created_at)
 );
 
 CREATE TABLE leave_adjustments (
@@ -379,7 +382,8 @@ CREATE TABLE timetable_files (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   FOREIGN KEY (uploaded_by) REFERENCES faculty(id),
-  INDEX (uploaded_by),
+  INDEX idx_uploaded_active_created (uploaded_by, is_active, created_at),
+  INDEX idx_active_created (is_active, created_at),
   INDEX (visibility),
   FULLTEXT INDEX ft_title_desc (title, description)
 );
@@ -454,7 +458,8 @@ CREATE TABLE vault_files (
   archived_at TIMESTAMP NULL,
   FOREIGN KEY (faculty_id) REFERENCES faculty(id),
   FOREIGN KEY (category_id) REFERENCES vault_categories(id),
-  INDEX (faculty_id),
+  INDEX idx_faculty_archived_uploaded (faculty_id, archived, uploaded_at),
+  INDEX idx_archived_uploaded (archived, uploaded_at),
   INDEX (visibility),
   FULLTEXT INDEX ft_title_description (title, description)
 );
@@ -501,8 +506,8 @@ CREATE TABLE product_requests (
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   FOREIGN KEY (faculty_id) REFERENCES faculty(id),
   FOREIGN KEY (admin_id) REFERENCES faculty(id),
-  INDEX idx_status (status),
-  INDEX idx_faculty (faculty_id)
+  INDEX idx_faculty_status_created (faculty_id, status, created_at),
+  INDEX idx_status_created (status, created_at)
 );
 
 -- ============================================

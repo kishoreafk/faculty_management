@@ -51,43 +51,82 @@ export default function Signup() {
       >
         <h1 className="text-2xl sm:text-3xl font-bold text-center mb-4 sm:mb-6 text-gray-800">Faculty Registration</h1>
         <form onSubmit={handleSubmit(onSubmit)} className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-          <div>
-            <label className="block text-sm font-medium mb-1.5">Full Name</label>
-            <input {...register('name')} className="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm sm:text-base" placeholder="John Doe" required />
-          </div>
-          <div>
-            <label className="block text-sm font-medium mb-1.5">Employee ID</label>
-            <input {...register('employee_id')} className="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm sm:text-base" placeholder="EMP001" required />
-          </div>
-          <div className="sm:col-span-2">
-            <label className="block text-sm font-medium mb-1.5">Email</label>
-            <input {...register('email')} type="email" className="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm sm:text-base" placeholder="john.doe@university.edu" required />
-          </div>
-          <div className="sm:col-span-2">
-            <label className="block text-sm font-medium mb-1.5">Password</label>
-            <input {...register('password')} type="password" className="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm sm:text-base" placeholder="Minimum 6 characters" required />
-          </div>
-          <div>
-            <label className="block text-sm font-medium mb-1.5">Faculty Type</label>
-            <select {...register('faculty_type_id')} className="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm sm:text-base" required>
-              <option value="">Select Type</option>
-              {facultyTypes.map((ft: any) => (
-                <option key={ft.id} value={ft.id}>{ft.name}</option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-sm font-medium mb-1.5">Department</label>
-            <input {...register('department')} className="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm sm:text-base" placeholder="Computer Science" required />
-          </div>
-          <div>
-            <label className="block text-sm font-medium mb-1.5">Designation</label>
-            <input {...register('designation')} className="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm sm:text-base" placeholder="Assistant Professor" required />
-          </div>
-          <div>
-            <label className="block text-sm font-medium mb-1.5">Date of Joining</label>
-            <input {...register('doj')} type="date" className="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm sm:text-base" required />
-          </div>
+          <FormField
+            {...register('name')}
+            label="Full Name"
+            labelClassName="block text-sm font-medium mb-1.5"
+            className="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm sm:text-base"
+            autoComplete="name"
+            placeholder="John Doe"
+            required
+          />
+          <FormField
+            {...register('employee_id')}
+            label="Employee ID"
+            labelClassName="block text-sm font-medium mb-1.5"
+            className="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm sm:text-base"
+            placeholder="EMP001"
+            required
+          />
+          <FormField
+            {...register('email')}
+            label="Email"
+            type="email"
+            autoComplete="email"
+            containerClassName="sm:col-span-2"
+            labelClassName="block text-sm font-medium mb-1.5"
+            className="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm sm:text-base"
+            placeholder="john.doe@university.edu"
+            required
+          />
+          <FormField
+            {...register('password')}
+            label="Password"
+            type="password"
+            autoComplete="new-password"
+            containerClassName="sm:col-span-2"
+            labelClassName="block text-sm font-medium mb-1.5"
+            className="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm sm:text-base"
+            placeholder="Minimum 6 characters"
+            required
+          />
+          <FormSelect
+            {...register('faculty_type_id')}
+            label="Faculty Type"
+            labelClassName="block text-sm font-medium mb-1.5"
+            className="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm sm:text-base"
+            required
+          >
+            <option value="">Select Type</option>
+            {facultyTypes.map((ft: any) => (
+              <option key={ft.id} value={ft.id}>{ft.name}</option>
+            ))}
+          </FormSelect>
+          <FormField
+            {...register('department')}
+            label="Department"
+            labelClassName="block text-sm font-medium mb-1.5"
+            className="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm sm:text-base"
+            placeholder="Computer Science"
+            required
+          />
+          <FormField
+            {...register('designation')}
+            label="Designation"
+            autoComplete="organization-title"
+            labelClassName="block text-sm font-medium mb-1.5"
+            className="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm sm:text-base"
+            placeholder="Assistant Professor"
+            required
+          />
+          <FormField
+            {...register('doj')}
+            label="Date of Joining"
+            type="date"
+            labelClassName="block text-sm font-medium mb-1.5"
+            className="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm sm:text-base"
+            required
+          />
           {error && <p className="sm:col-span-2 text-red-500 text-sm bg-red-50 p-3 rounded">{error}</p>}
           <button type="submit" className="sm:col-span-2 bg-blue-600 text-white py-2.5 sm:py-3 rounded-lg hover:bg-blue-700 transition font-medium text-sm sm:text-base">
             Register

@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { CheckCircle, XCircle } from 'lucide-react';
 import api from '../utils/api';
 import { formatDate, formatDateTime } from '../utils/dateFormat';
+import { FormTextarea } from '../components/form';
 
 export default function AdminProductReview() {
   const navigate = useNavigate();
@@ -201,7 +202,9 @@ export default function AdminProductReview() {
               <p className="text-sm text-gray-600 mb-4">
                 Please provide a reason for {reviewAction?.toLowerCase()} this product request.
               </p>
-              <textarea
+              <FormTextarea
+                label={`Reason for ${reviewAction?.toLowerCase() ?? 'reviewing'} product request`}
+                hideLabel
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 placeholder="Enter reason..."

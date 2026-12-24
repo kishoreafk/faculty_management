@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import api from '../utils/api';
+import { FormCheckbox, FormField, FormSelect, FormTextarea } from './form';
 
 interface LeaveFormProps {
   onSuccess: () => void;
@@ -121,67 +122,105 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
 
       {/* Leave Details */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div>
-          <label className="block text-sm font-medium mb-1">Leave Type *</label>
-          <select {...register('leave_type_id')} className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" required>
-            <option value="">Select Leave Type</option>
-            {balances.map((b: any) => (
-              <option key={b.leave_type_id} value={b.leave_type_id}>
-                {b.name} (Available: {b.available?.toFixed(1)} days)
-              </option>
-            ))}
-          </select>
-          {selectedBalance && (
-            <p className="text-xs text-gray-500 mt-1">
-              Balance: {selectedBalance.balance?.toFixed(1)} | Reserved: {selectedBalance.reserved?.toFixed(1)}
-            </p>
-          )}
-        </div>
+        <FormSelect
+          {...register('leave_type_id')}
+          label="Leave Type *"
+          labelClassName="block text-sm font-medium mb-1"
+          className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+          required
+          helperText={
+            selectedBalance && (
+              <p className="text-xs text-gray-500 mt-1">
+                Balance: {selectedBalance.balance?.toFixed(1)} | Reserved: {selectedBalance.reserved?.toFixed(1)}
+              </p>
+            )
+          }
+        >
+          <option value="">Select Leave Type</option>
+          {balances.map((b: any) => (
+            <option key={b.leave_type_id} value={b.leave_type_id}>
+              {b.name} (Available: {b.available?.toFixed(1)} days)
+            </option>
+          ))}
+        </FormSelect>
 
-        <div>
-          <label className="block text-sm font-medium mb-1">Leave Category</label>
-          <select {...register('leave_category')} className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
-            <option value="FULL_DAY">Full Day</option>
-            <option value="HALF_DAY">Half Day</option>
-            <option value="HOURLY">Hourly</option>
-          </select>
-        </div>
+        <FormSelect
+          {...register('leave_category')}
+          label="Leave Category"
+          labelClassName="block text-sm font-medium mb-1"
+          className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+        >
+          <option value="FULL_DAY">Full Day</option>
+          <option value="HALF_DAY">Half Day</option>
+          <option value="HOURLY">Hourly</option>
+        </FormSelect>
 
-        <div>
-          <label className="block text-sm font-medium mb-1">Start Date *</label>
-          <input {...register('start_date')} type="date" min={new Date().toISOString().split('T')[0]} className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" required />
-        </div>
+        <FormField
+          {...register('start_date')}
+          label="Start Date *"
+          type="date"
+          min={new Date().toISOString().split('T')[0]}
+          labelClassName="block text-sm font-medium mb-1"
+          className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+          required
+        />
 
-        <div>
-          <label className="block text-sm font-medium mb-1">End Date *</label>
-          <input {...register('end_date')} type="date" min={startDate || new Date().toISOString().split('T')[0]} className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" required />
-        </div>
+        <FormField
+          {...register('end_date')}
+          label="End Date *"
+          type="date"
+          min={startDate || new Date().toISOString().split('T')[0]}
+          labelClassName="block text-sm font-medium mb-1"
+          className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+          required
+        />
 
-        <div>
-          <label className="block text-sm font-medium mb-1">Total Days *</label>
-          <input {...register('total_days')} type="number" step="0.5" className="w-full px-4 py-2 border rounded-lg bg-gray-50" readOnly />
-        </div>
+        <FormField
+          {...register('total_days')}
+          label="Total Days *"
+          type="number"
+          step="0.5"
+          labelClassName="block text-sm font-medium mb-1"
+          className="w-full px-4 py-2 border rounded-lg bg-gray-50"
+          readOnly
+        />
 
-        <div>
-          <label className="block text-sm font-medium mb-1">Contact During Leave</label>
-          <input {...register('contact_during_leave')} type="text" placeholder="Phone/Email" className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
-        </div>
+        <FormField
+          {...register('contact_during_leave')}
+          label="Contact During Leave"
+          type="text"
+          placeholder="Phone/Email"
+          labelClassName="block text-sm font-medium mb-1"
+          className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+        />
       </div>
 
-      <div>
-        <label className="block text-sm font-medium mb-1">Reason for Leave *</label>
-        <textarea {...register('reason')} rows={3} className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Provide detailed justification" required />
-      </div>
+      <FormTextarea
+        {...register('reason')}
+        label="Reason for Leave *"
+        rows={3}
+        labelClassName="block text-sm font-medium mb-1"
+        className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+        placeholder="Provide detailed justification"
+        required
+      />
 
-      <div className="flex items-center">
-        <input {...register('is_during_exam')} type="checkbox" className="mr-2" />
-        <label className="text-sm">Leave overlaps with exam duty or academic event</label>
-      </div>
+      <FormCheckbox
+        {...register('is_during_exam')}
+        label="Leave overlaps with exam duty or academic event"
+        containerClassName="flex items-center"
+        className="mr-2"
+        labelClassName="text-sm"
+      />
 
-      <div>
-        <label className="block text-sm font-medium mb-1">Additional Remarks</label>
-        <textarea {...register('remarks')} rows={2} className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Optional notes" />
-      </div>
+      <FormTextarea
+        {...register('remarks')}
+        label="Additional Remarks"
+        rows={2}
+        labelClassName="block text-sm font-medium mb-1"
+        className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+        placeholder="Optional notes"
+      />
 
       {/* Alternate Faculty Assignment - Teaching Staff Only */}
       {isTeachingFaculty && (
@@ -198,62 +237,113 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
           )}
 
           {adjustments.map((adj, index) => (
-            <div key={index} className="bg-gray-50 p-4 rounded-lg mb-4 relative">
-              <button type="button" onClick={() => removeAdjustment(index)} className="absolute top-2 right-2 text-red-600 hover:text-red-800 font-bold">
+            <fieldset key={index} className="bg-gray-50 p-4 rounded-lg mb-4 relative border-0">
+              <legend className="text-sm font-semibold text-gray-700 float-left w-full mb-3 pr-8">
+                Alternate Faculty Assignment {index + 1}
+              </legend>
+              <button
+                type="button"
+                onClick={() => removeAdjustment(index)}
+                aria-label={`Remove Alternate Faculty Assignment ${index + 1}`}
+                className="absolute top-2 right-2 text-red-600 hover:text-red-800 font-bold"
+              >
                 ✕
               </button>
-              
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-sm font-medium mb-1">Date *</label>
-                  <input type="date" value={adj.date} onChange={(e) => updateAdjustment(index, 'date', e.target.value)} min={startDate} max={endDate} className="w-full px-3 py-2 border rounded-lg" required />
-                </div>
 
-                <div>
-                  <label className="block text-sm font-medium mb-1">Period/Time *</label>
-                  <input type="text" value={adj.period} onChange={(e) => updateAdjustment(index, 'period', e.target.value)} placeholder="e.g., 10:00-11:00" className="w-full px-3 py-2 border rounded-lg" required />
-                </div>
+              <div className="clear-both grid grid-cols-1 md:grid-cols-3 gap-4">
+                <FormField
+                  label="Date *"
+                  type="date"
+                  value={adj.date}
+                  onChange={(e) => updateAdjustment(index, 'date', e.target.value)}
+                  min={startDate}
+                  max={endDate}
+                  labelClassName="block text-sm font-medium mb-1"
+                  className="w-full px-3 py-2 border rounded-lg"
+                  required
+                />
 
-                <div>
-                  <label className="block text-sm font-medium mb-1">Subject Code *</label>
-                  <input type="text" value={adj.subject} onChange={(e) => updateAdjustment(index, 'subject', e.target.value)} placeholder="e.g., CS-301" className="w-full px-3 py-2 border rounded-lg" required />
-                </div>
+                <FormField
+                  label="Period/Time *"
+                  type="text"
+                  value={adj.period}
+                  onChange={(e) => updateAdjustment(index, 'period', e.target.value)}
+                  placeholder="e.g., 10:00-11:00"
+                  labelClassName="block text-sm font-medium mb-1"
+                  className="w-full px-3 py-2 border rounded-lg"
+                  required
+                />
 
-                <div>
-                  <label className="block text-sm font-medium mb-1">Class/Section *</label>
-                  <input type="text" value={adj.class_section} onChange={(e) => updateAdjustment(index, 'class_section', e.target.value)} placeholder="e.g., CSE - III Year A" className="w-full px-3 py-2 border rounded-lg" required />
-                </div>
+                <FormField
+                  label="Subject Code *"
+                  type="text"
+                  value={adj.subject}
+                  onChange={(e) => updateAdjustment(index, 'subject', e.target.value)}
+                  placeholder="e.g., CS-301"
+                  labelClassName="block text-sm font-medium mb-1"
+                  className="w-full px-3 py-2 border rounded-lg"
+                  required
+                />
 
-                <div>
-                  <label className="block text-sm font-medium mb-1">Room No.</label>
-                  <input type="text" value={adj.room_no} onChange={(e) => updateAdjustment(index, 'room_no', e.target.value)} placeholder="e.g., Lab-201" className="w-full px-3 py-2 border rounded-lg" />
-                </div>
+                <FormField
+                  label="Class/Section *"
+                  type="text"
+                  value={adj.class_section}
+                  onChange={(e) => updateAdjustment(index, 'class_section', e.target.value)}
+                  placeholder="e.g., CSE - III Year A"
+                  labelClassName="block text-sm font-medium mb-1"
+                  className="w-full px-3 py-2 border rounded-lg"
+                  required
+                />
 
-                <div>
-                  <label className="block text-sm font-medium mb-1">Alternate Faculty *</label>
-                  <select value={adj.alternate_faculty_id} onChange={(e) => updateAdjustment(index, 'alternate_faculty_id', e.target.value)} className="w-full px-3 py-2 border rounded-lg" required>
-                    <option value="">Select Faculty</option>
-                    {alternateFaculty.map((f: any) => (
-                      <option key={f.id} value={f.id}>{f.name} ({f.designation})</option>
-                    ))}
-                  </select>
-                </div>
+                <FormField
+                  label="Room No."
+                  type="text"
+                  value={adj.room_no}
+                  onChange={(e) => updateAdjustment(index, 'room_no', e.target.value)}
+                  placeholder="e.g., Lab-201"
+                  labelClassName="block text-sm font-medium mb-1"
+                  className="w-full px-3 py-2 border rounded-lg"
+                />
 
-                <div className="md:col-span-3">
-                  <label className="block text-sm font-medium mb-1">Remarks</label>
-                  <input type="text" value={adj.remarks} onChange={(e) => updateAdjustment(index, 'remarks', e.target.value)} placeholder="Additional notes" className="w-full px-3 py-2 border rounded-lg" />
-                </div>
+                <FormSelect
+                  label="Alternate Faculty *"
+                  value={adj.alternate_faculty_id}
+                  onChange={(e) => updateAdjustment(index, 'alternate_faculty_id', e.target.value)}
+                  labelClassName="block text-sm font-medium mb-1"
+                  className="w-full px-3 py-2 border rounded-lg"
+                  required
+                >
+                  <option value="">Select Faculty</option>
+                  {alternateFaculty.map((f: any) => (
+                    <option key={f.id} value={f.id}>{f.name} ({f.designation})</option>
+                  ))}
+                </FormSelect>
+
+                <FormField
+                  label="Remarks"
+                  type="text"
+                  value={adj.remarks}
+                  onChange={(e) => updateAdjustment(index, 'remarks', e.target.value)}
+                  placeholder="Additional notes"
+                  containerClassName="md:col-span-3"
+                  labelClassName="block text-sm font-medium mb-1"
+                  className="w-full px-3 py-2 border rounded-lg"
+                />
               </div>
-            </div>
+            </fieldset>
           ))}
         </div>
       )}
 
       {/* Acknowledgement */}
-      <div className="flex items-start">
-        <input type="checkbox" className="mt-1 mr-2" required />
-        <label className="text-sm">I confirm that all information provided is correct and accurate. *</label>
-      </div>
+      <FormCheckbox
+        label="I confirm that all information provided is correct and accurate. *"
+        containerClassName="flex items-start"
+        className="mt-1 mr-2"
+        labelClassName="text-sm"
+        required
+      />
 
       <button type="submit" disabled={loading} className="w-full bg-blue-600 text-white py-3 rounded-lg hover:bg-blue-700 transition font-medium disabled:bg-gray-400">
         {loading ? 'Submitting...' : 'Submit Leave Application'}

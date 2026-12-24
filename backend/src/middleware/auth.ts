@@ -6,6 +6,94 @@ export interface AuthRequest extends Request {
   user?: { id: number; email: string; role: string };
 }
 
+export interface AuthStatusCacheEntry {
+  active: boolean;
+  deleted: boolean;
+  approved: boolean;
+  expiresAt: number;
+}
+
+const DEFAULT_AUTH_STATUS_CACHE_TTL_MS = 30_000;
+const DEFAULT_AUTH_STATUS_CACHE_MAX_SIZE = 2_000;
+
+const authStatusCache = new Map<number, AuthStatusCacheEntry>();
+
+const getAuthStatusCacheTtlMs = (): number => {
+  const raw = process.env.AUTH_STATUS_CACHE_TTL_MS;
+  if (!raw) {
+    return DEFAULT_AUTH_STATUS_CACHE_TTL_MS;
+  }
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_AUTH_STATUS_CACHE_TTL_MS;
+};
+
+const getAuthStatusCacheMaxSize = (): number => {
+  const raw = process.env.AUTH_STATUS_CACHE_MAX_SIZE;
+  if (!raw) {
+    return DEFAULT_AUTH_STATUS_CACHE_MAX_SIZE;
+  }
+  const parsed = Math.floor(Number(raw));
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_AUTH_STATUS_CACHE_MAX_SIZE;
+};
+
+const getCachedAuthStatus = (facultyId: number): AuthStatusCacheEntry | null => {
+  const entry = authStatusCache.get(facultyId);
+  if (!entry) {
+    return null;
+  }
+
+  if (Date.now() >= entry.expiresAt) {
+    authStatusCache.delete(facultyId);
+    return null;
+  }
+
+  // Refresh LRU order on valid hit
+  authStatusCache.delete(facultyId);
+  authStatusCache.set(facultyId, entry);
+  return entry;
+};
+
+const setCachedAuthStatus = (
+  facultyId: number,
+  status: Omit<AuthStatusCacheEntry, 'expiresAt'>
+): void => {
+  const maxSize = getAuthStatusCacheMaxSize();
+  authStatusCache.delete(facultyId);
+
+  while (authStatusCache.size >= maxSize) {
+    const oldestKey = authStatusCache.keys().next().value;
+    if (oldestKey === undefined) {
+      break;
+    }
+    authStatusCache.delete(oldestKey);
+  }
+
+  authStatusCache.set(facultyId, {
+    ...status,
+    expiresAt: Date.now() + getAuthStatusCacheTtlMs()
+  });
+};
+
+export const invalidateAuthStatusCache = (
+  facultyId: number | string | ReadonlyArray<number | string>
+): void => {
+  const ids = Array.isArray(facultyId) ? facultyId : [facultyId];
+  for (const id of ids) {
+    const normalizedId = Number(id);
+    if (Number.isFinite(normalizedId)) {
+      authStatusCache.delete(normalizedId);
+    }
+  }
+};
+
+export const clearAuthStatusCache = (): void => {
+  authStatusCache.clear();
+};
+
+export const getAuthStatusCacheSize = (): number => {
+  return authStatusCache.size;
+};
+
 export const authenticate = async (req: AuthRequest, res: Response, next: NextFunction) => {
   const token = req.headers.authorization?.split(' ')[1];
   
@@ -16,13 +104,34 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
 
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET!) as any;
+    const facultyId = Number(decoded?.id);
+    const cachedStatus = Number.isFinite(facultyId) ? getCachedAuthStatus(facultyId) : null;
+
+    let status: { active: boolean; deleted: boolean; approved: boolean } | null = cachedStatus;
+
+    if (!status) {
+      const [users]: any = await pool.execute(
+        'SELECT id, active, deleted, approved FROM faculty WHERE id = ?',
+        [decoded.id]
+      );
+
+      if (users.length === 0) {
+        console.log('❌ User account inactive, deleted, or not approved');
+        return res.status(401).json({ error: 'Account deactivated or removed' });
+      }
+
+      status = {
+        active: Boolean(users[0].active),
+        deleted: Boolean(users[0].deleted),
+        approved: Boolean(users[0].approved)
+      };
+
+      if (Number.isFinite(facultyId)) {
+        setCachedAuthStatus(facultyId, status);
+      }
+    }
     
-    const [users]: any = await pool.execute(
-      'SELECT id, active, deleted, approved FROM faculty WHERE id = ?',
-      [decoded.id]
-    );
-    
-    if (users.length === 0 || !users[0].active || users[0].deleted || !users[0].approved) {
+    if (!status.active || status.deleted || !status.approved) {
       console.log('❌ User account inactive, deleted, or not approved');
       return res.status(401).json({ error: 'Account deactivated or removed' });
     }

@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import { pool } from '../config/database.js';
 import { AuthRequest } from '../middleware/auth.js';
+import { buildPrefixLikePattern } from '../utils/searchQuery.js';
 
 export const getAdminLogs = async (req: AuthRequest, res: Response) => {
   try {
@@ -22,9 +23,10 @@ export const getAdminLogs = async (req: AuthRequest, res: Response) => {
       params.push(resource_type);
     }
     
-    if (action_type) {
+    const actionTypePrefix = buildPrefixLikePattern(action_type);
+    if (actionTypePrefix) {
       query += ` AND al.action_type LIKE ?`;
-      params.push(`%${action_type}%`);
+      params.push(actionTypePrefix);
     }
     
     if (from) {
@@ -37,16 +39,18 @@ export const getAdminLogs = async (req: AuthRequest, res: Response) => {
       params.push(to);
     }
     
-    const [[{ total }]] = await pool.execute(
-      query.replace('al.*, f.name as admin_name, f.email as admin_email', 'COUNT(*) as total'),
-      params
-    ) as any;
-    
+    const countQuery = query.replace(
+      'al.*, f.name as admin_name, f.email as admin_email',
+      'COUNT(*) as total'
+    );
     const limit = parseInt(pageSize as string, 10);
     const offset = (parseInt(page as string, 10) - 1) * limit;
-    query += ` ORDER BY al.created_at DESC LIMIT ${limit} OFFSET ${offset}`;
-    
-    const [items] = await pool.execute(query, params);
+    const listQuery = `${query} ORDER BY al.created_at DESC LIMIT ${limit} OFFSET ${offset}`;
+
+    const [[[{ total }]], [items]] = await Promise.all([
+      pool.execute(countQuery, [...params]),
+      pool.execute(listQuery, [...params])
+    ]) as any;
     
     res.json({
       total,
