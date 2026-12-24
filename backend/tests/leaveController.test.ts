@@ -7,6 +7,7 @@ import {
   applyLeave,
   getLeaveApplications,
   getLeaveBalance,
+  getLeaveDetails,
   getPendingLeaves
 } from '../src/controllers/leaveController.js';
 
@@ -911,5 +912,129 @@ describe('leaveController batched queries and status filtering', () => {
         );
       }
     });
+  });
+
+  describe('getLeaveDetails authorization and validation', () => {
+    it('returns HTTP 200 with adjustments for the owning FACULTY user', async () => {
+      const queries: RecordedQuery[] = [];
+      const leave = { ...makeLeaveRow(1, 'PENDING'), faculty_id: 101, reason: 'CANARY_LEAVE_REASON_USER_A' };
+      const adjustments = [makeAdjustmentRow(3001, 1, '2026-01-10', 'Period 1', true)];
+
+      (pool as any).execute = async (sql: string, params?: any[]) => {
+        queries.push({ sql, params });
+        if (sql.includes('FROM leave_applications')) {
+          return [[{ ...leave }]];
+        }
+        if (sql.includes('FROM leave_adjustments')) {
+          return [adjustments.map((a) => ({ ...a }))];
+        }
+        throw new Error(`Unexpected query: ${sql}`);
+      };
+
+      const mockRes = createMockResponse();
+      await getLeaveDetails(
+        { params: { id: '1' }, user: { id: 101, email: 'usera@test.edu', role: 'FACULTY' } } as any,
+        mockRes.res
+      );
+
+      assert.equal(mockRes.statusCode, 200);
+      assert.equal(queries.length, 2);
+      assert.deepEqual(queries[0].params, [1]);
+      assert.deepEqual(queries[1].params, [1]);
+      assert.equal(mockRes.body.reason, 'CANARY_LEAVE_REASON_USER_A');
+      assert.deepEqual(mockRes.body.adjustments, adjustments);
+    });
+
+    for (const role of ['ADMIN', 'SUPER_ADMIN', 'HOD']) {
+      it(`returns HTTP 200 with adjustments for ${role} reviewer`, async () => {
+        const queries: RecordedQuery[] = [];
+        const leave = { ...makeLeaveRow(1, 'PENDING'), faculty_id: 101, reason: 'CANARY_LEAVE_REASON_USER_A' };
+        const adjustments = [makeAdjustmentRow(3002, 1, '2026-01-10', 'Period 2', true)];
+
+        (pool as any).execute = async (sql: string, params?: any[]) => {
+          queries.push({ sql, params });
+          if (sql.includes('FROM leave_applications')) {
+            return [[{ ...leave }]];
+          }
+          if (sql.includes('FROM leave_adjustments')) {
+            return [adjustments.map((a) => ({ ...a }))];
+          }
+          throw new Error(`Unexpected query: ${sql}`);
+        };
+
+        const mockRes = createMockResponse();
+        await getLeaveDetails(
+          { params: { id: '1' }, user: { id: 999, email: `${role.toLowerCase()}@test.edu`, role } } as any,
+          mockRes.res
+        );
+
+        assert.equal(mockRes.statusCode, 200);
+        assert.equal(queries.length, 2);
+        assert.equal(mockRes.body.reason, 'CANARY_LEAVE_REASON_USER_A');
+        assert.deepEqual(mockRes.body.adjustments, adjustments);
+      });
+    }
+
+    it('returns HTTP 403 without querying leave_adjustments for another FACULTY user', async () => {
+      const queries: RecordedQuery[] = [];
+      const leave = { ...makeLeaveRow(1, 'PENDING'), faculty_id: 101, reason: 'CANARY_LEAVE_REASON_USER_A' };
+
+      (pool as any).execute = async (sql: string, params?: any[]) => {
+        queries.push({ sql, params });
+        if (sql.includes('FROM leave_applications')) {
+          return [[{ ...leave }]];
+        }
+        throw new Error(`Secondary query should not run for unauthorized user: ${sql}`);
+      };
+
+      const mockRes = createMockResponse();
+      await getLeaveDetails(
+        { params: { id: '1' }, user: { id: 202, email: 'userb@test.edu', role: 'FACULTY' } } as any,
+        mockRes.res
+      );
+
+      assert.equal(mockRes.statusCode, 403);
+      assert.deepEqual(mockRes.body, { error: 'Unauthorized' });
+      assert.equal(queries.length, 1);
+      assert.equal(JSON.stringify(mockRes.body).includes('CANARY_LEAVE_REASON_USER_A'), false);
+    });
+
+    it('returns HTTP 404 when leave application does not exist', async () => {
+      const queries: RecordedQuery[] = [];
+      (pool as any).execute = async (sql: string, params?: any[]) => {
+        queries.push({ sql, params });
+        return [[]];
+      };
+
+      const mockRes = createMockResponse();
+      await getLeaveDetails(
+        { params: { id: '9999' }, user: { id: 202, email: 'userb@test.edu', role: 'FACULTY' } } as any,
+        mockRes.res
+      );
+
+      assert.equal(mockRes.statusCode, 404);
+      assert.deepEqual(mockRes.body, { error: 'Leave application not found' });
+      assert.equal(queries.length, 1);
+    });
+
+    for (const invalidId of ['abc', '0', '-1', '1.5', '1; DROP TABLE leave_applications', '']) {
+      it(`rejects invalid leave ID "${invalidId}" with HTTP 400 and 0 DB queries`, async () => {
+        const queries: RecordedQuery[] = [];
+        (pool as any).execute = async (sql: string, params?: any[]) => {
+          queries.push({ sql, params });
+          return [[]];
+        };
+
+        const mockRes = createMockResponse();
+        await getLeaveDetails(
+          { params: { id: invalidId }, user: { id: 101, email: 'usera@test.edu', role: 'FACULTY' } } as any,
+          mockRes.res
+        );
+
+        assert.equal(mockRes.statusCode, 400);
+        assert.equal(typeof mockRes.body.error, 'string');
+        assert.equal(queries.length, 0);
+      });
+    }
   });
 });
