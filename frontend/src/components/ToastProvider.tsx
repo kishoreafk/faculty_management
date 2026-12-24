@@ -39,7 +39,14 @@ interface ToastContextValue {
 
 const DEFAULT_POLITE_DURATION_MS = 5000;
 
-const ToastContext = createContext<ToastContextValue | null>(null);
+const noopToastContext: ToastContextValue = {
+  success: () => 0,
+  error: () => 0,
+  info: () => 0,
+  dismiss: () => {},
+};
+
+const ToastContext = createContext<ToastContextValue>(noopToastContext);
 
 const toastVariantConfig: Record<
   ToastVariant,
@@ -183,9 +190,5 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 }
 
 export function useToast(): ToastContextValue {
-  const ctx = useContext(ToastContext);
-  if (!ctx) {
-    throw new Error('useToast must be used within a ToastProvider');
-  }
-  return ctx;
+  return useContext(ToastContext);
 }

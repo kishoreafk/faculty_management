@@ -1,16 +1,15 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Calendar, Package, FileText, LogOut, Menu, LayoutDashboard, Users, ClipboardList, FolderLock, Clock, Settings, User, Bell, ChevronDown, UserPlus } from 'lucide-react';
 import api from '../utils/api';
 import { formatDateTime } from '../utils/dateFormat';
+import { useNotifications } from '../hooks/useNotifications';
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<any>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [notificationCount, setNotificationCount] = useState(0);
   const [notificationAnnouncement, setNotificationAnnouncement] = useState('');
-  const [notifications, setNotifications] = useState<any[]>([]);
   const [notificationOpen, setNotificationOpen] = useState(false);
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
   const prevNotificationCountRef = useRef<number | null>(null);
@@ -19,20 +18,29 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const updateNotificationCount = useCallback((nextCount: number) => {
-    setNotificationCount(nextCount);
+  const { notificationCount, notifications, hasLoadedCount } = useNotifications({
+    role: profile?.role_name,
+    isOpen: notificationOpen,
+    pathname: location.pathname,
+  });
+
+  useEffect(() => {
+    if (!hasLoadedCount) {
+      prevNotificationCountRef.current = null;
+      return;
+    }
     if (
       prevNotificationCountRef.current !== null &&
-      prevNotificationCountRef.current !== nextCount
+      prevNotificationCountRef.current !== notificationCount
     ) {
       setNotificationAnnouncement(
-        nextCount === 0
+        notificationCount === 0
           ? 'No unread notifications'
-          : `${nextCount} unread ${nextCount === 1 ? 'notification' : 'notifications'}`
+          : `${notificationCount} unread ${notificationCount === 1 ? 'notification' : 'notifications'}`
       );
     }
-    prevNotificationCountRef.current = nextCount;
-  }, []);
+    prevNotificationCountRef.current = notificationCount;
+  }, [notificationCount, hasLoadedCount]);
 
   useEffect(() => {
     // Set initial sidebar state based on screen size
@@ -51,47 +59,22 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    api.get('/auth/profile').then((res) => setProfile(res.data));
-  }, []);
+    let active = true;
+    api
+      .get('/auth/profile')
+      .then((res) => {
+        if (active) {
+          setProfile(res.data);
+        }
+      })
+      .catch(() => {
+        // Handled by api interceptor / auth state
+      });
 
-  useEffect(() => {
-    const fetchNotifications = () => {
-      api.get('/dashboard/notifications').then((res) => updateNotificationCount(res.data.total));
-      api.get('/dashboard/notifications/list').then((res) => setNotifications(res.data.notifications || []));
-    };
-    
-    fetchNotifications();
-    const interval = setInterval(fetchNotifications, 5000);
-    
-    const handleNotificationUpdate = () => {
-      fetchNotifications();
-    };
-    
-    const handleVisibilityChange = () => {
-      if (!document.hidden) {
-        fetchNotifications();
-      }
-    };
-    
-    window.addEventListener('notificationUpdate', handleNotificationUpdate);
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    window.addEventListener('focus', fetchNotifications);
-    
     return () => {
-      clearInterval(interval);
-      window.removeEventListener('notificationUpdate', handleNotificationUpdate);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      window.removeEventListener('focus', fetchNotifications);
+      active = false;
     };
-  }, [updateNotificationCount]);
-
-  useEffect(() => {
-    const fetchNotifications = () => {
-      api.get('/dashboard/notifications').then((res) => updateNotificationCount(res.data.total));
-      api.get('/dashboard/notifications/list').then((res) => setNotifications(res.data.notifications || []));
-    };
-    fetchNotifications();
-  }, [location.pathname, updateNotificationCount]);
+  }, []);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -156,6 +139,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   const visibleModules = modules.filter(m => m.roles.includes(profile?.role_name));
 
   const handleLogout = () => {
+    setNotificationOpen(false);
+    setProfileDropdownOpen(false);
+    setProfile(null);
     localStorage.removeItem('accessToken');
     localStorage.removeItem('refreshToken');
     navigate('/login');
