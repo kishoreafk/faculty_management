@@ -1,8 +1,8 @@
 import express from 'express';
 import cors from 'cors';
+import compression from 'compression';
 import dotenv from 'dotenv';
-import path from 'path';
-import { fileURLToPath } from 'url';
+import { pathToFileURL } from 'url';
 import { testConnection, pool } from './config/database.js';
 import routes, { uploadErrorHandler } from './routes/index.js';
 import { initializeCronJobs } from './utils/cronJobs.js';
@@ -16,7 +16,10 @@ const PORT = process.env.PORT || 5000;
 export const createApp = () => {
   const app = express();
 
-  app.use(cors());
+  app.use(cors({
+    exposedHeaders: ['X-Total-Count', 'X-Pending-Count', 'X-Approved-Count', 'X-Rejected-Count']
+  }));
+  app.use(compression());
   app.use(express.json());
 
   // Request logging middleware
@@ -37,9 +40,10 @@ export const createApp = () => {
   return app;
 };
 
+export const app = createApp();
+
 export const startServer = async () => {
   try {
-    const app = createApp();
     await testConnection();
     await verifyTables();
     initializeStorage();
@@ -68,10 +72,6 @@ export const startServer = async () => {
   }
 };
 
-const isMainModule =
-  Boolean(process.argv[1]) &&
-  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
-
-if (isMainModule) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   startServer();
 }
