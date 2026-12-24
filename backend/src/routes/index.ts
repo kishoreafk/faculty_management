@@ -111,7 +111,7 @@ router.get('/admin/product-requests', authenticate, authorize('ADMIN', 'SUPER_AD
 router.put('/admin/product-requests/:id/review', authenticate, authorize('ADMIN', 'SUPER_ADMIN'), reviewProductRequest);
 
 // Timetable
-router.post('/timetable', authenticate, createTimetableEntry);
+router.post('/timetable', authenticate, authorize('ADMIN', 'SUPER_ADMIN'), createTimetableEntry);
 router.get('/timetable/my', authenticate, getMyTimetable);
 router.put('/timetable/:id', authenticate, authorize('ADMIN', 'SUPER_ADMIN'), updateTimetableEntry);
 router.delete('/timetable/:id', authenticate, authorize('ADMIN', 'SUPER_ADMIN'), deleteTimetableEntry);
