@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { CheckCircle, XCircle } from 'lucide-react';
 import api from '../utils/api';
+import { FormSelect, FormTextarea } from '../components/form';
 
 export default function AdminApprovals() {
   const [pending, setPending] = useState([]);
@@ -78,7 +79,7 @@ export default function AdminApprovals() {
               >
                 <div className="flex justify-between items-start">
                   <div className="flex-1">
-                    <h3 className="text-xl font-semibold">{faculty.name}</h3>
+                    <h2 className="text-xl font-semibold">{faculty.name}</h2>
                     <div className="grid grid-cols-2 gap-4 mt-3 text-sm">
                       <div><span className="text-gray-500">Employee ID:</span> {faculty.employee_id}</div>
                       <div><span className="text-gray-500">Email:</span> {faculty.email}</div>
@@ -87,18 +88,18 @@ export default function AdminApprovals() {
                       <div><span className="text-gray-500">Faculty Type:</span> {faculty.faculty_type_name}</div>
                       <div><span className="text-gray-500">Date of Joining:</span> {faculty.doj}</div>
                     </div>
-                    <div className="mt-4">
-                      <label className="block text-sm font-medium text-gray-700 mb-2">Assign Role:</label>
-                      <select
-                        value={selectedRole[faculty.id] || 'FACULTY'}
-                        onChange={(e) => setSelectedRole({...selectedRole, [faculty.id]: e.target.value})}
-                        className="px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-                      >
-                        <option value="FACULTY">FACULTY</option>
-                        <option value="HOD">HOD</option>
-                        <option value="ADMIN">ADMIN</option>
-                      </select>
-                    </div>
+                    <FormSelect
+                      label="Assign Role:"
+                      containerClassName="mt-4"
+                      labelClassName="block text-sm font-medium text-gray-700 mb-2"
+                      value={selectedRole[faculty.id] || 'FACULTY'}
+                      onChange={(e) => setSelectedRole({...selectedRole, [faculty.id]: e.target.value})}
+                      className="px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                    >
+                      <option value="FACULTY">FACULTY</option>
+                      <option value="HOD">HOD</option>
+                      <option value="ADMIN">ADMIN</option>
+                    </FormSelect>
                   </div>
                   <div className="flex gap-2 ml-4">
                     <button
@@ -133,9 +134,11 @@ export default function AdminApprovals() {
             animate={{ opacity: 1, scale: 1 }}
             className="bg-white p-6 rounded-lg shadow-xl max-w-md w-full mx-4"
           >
-            <h3 className="text-xl font-bold mb-4">Reject Faculty Registration</h3>
+            <h2 className="text-xl font-bold mb-4">Reject Faculty Registration</h2>
             <p className="text-gray-600 mb-4">Please provide a reason for rejection:</p>
-            <textarea
+            <FormTextarea
+              label="Reason for rejection"
+              hideLabel
               value={rejectReason}
               onChange={(e) => setRejectReason(e.target.value)}
               className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"

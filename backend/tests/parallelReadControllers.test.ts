@@ -209,7 +209,7 @@ describe('adminUserController parallel read queries', () => {
     const rows = [{ id: 1, name: 'Dr. Ada', role_name: 'FACULTY' }];
     const tracker = stubPoolExecute((sql) => {
       if (sql.includes('SELECT COUNT(*) as total')) return [[{ total: 17 }], []];
-      if (sql.includes('SELECT f.*')) return [rows, []];
+      if (sql.includes('JOIN faculty f ON f.id = matched.id') || sql.includes('FROM faculty f')) return [rows, []];
       throw new Error(`Unexpected SQL: ${sql}`);
     });
 
@@ -231,8 +231,8 @@ describe('adminUserController parallel read queries', () => {
     assert.equal(getStatus(), 200);
     assert.equal(tracker.calls.length, 2);
     assert.equal(tracker.getPeakInFlight(), 2);
-    assert.deepEqual(tracker.calls[0].params, ['%Ada%', '%Ada%', '%Ada%', 'FACULTY', 'CSE']);
-    assert.deepEqual(tracker.calls[1].params, ['%Ada%', '%Ada%', '%Ada%', 'FACULTY', 'CSE']);
+    assert.deepEqual(tracker.calls[0].params, ['FACULTY', 'CSE', 'Ada%', 'Ada%', 'FACULTY', 'CSE', '%Ada%']);
+    assert.deepEqual(tracker.calls[1].params, ['FACULTY', 'CSE', 'Ada%', 'Ada%', 'FACULTY', 'CSE', '%Ada%']);
     assert.deepEqual(getBody(), {
       total: 17,
       page: 2,
@@ -288,7 +288,7 @@ describe('adminLogsController, vaultifyController, timetableFileController paral
     const items = [{ id: 101, action_type: 'CREATE_USER', admin_name: 'Root' }];
     const tracker = stubPoolExecute((sql) => {
       if (sql.includes('COUNT(*) as total')) return [[{ total: 99 }], []];
-      if (sql.includes('SELECT al.*')) return [items, []];
+      if (sql.includes('FROM admin_logs al')) return [items, []];
       throw new Error(`Unexpected SQL: ${sql}`);
     });
 
@@ -343,7 +343,7 @@ describe('adminLogsController, vaultifyController, timetableFileController paral
     assert.equal(getStatus(), 200);
     assert.equal(tracker.calls.length, 2);
     assert.equal(tracker.getPeakInFlight(), 2);
-    assert.deepEqual(tracker.calls[0].params, [8, '%Notes%', '%Notes%', 3, 'PRIVATE']);
+    assert.deepEqual(tracker.calls[0].params, [8, '+Notes*', 3, 'PRIVATE']);
     assert.deepEqual(tracker.calls[1].params, [8]);
     assert.deepEqual(getBody(), {
       files,

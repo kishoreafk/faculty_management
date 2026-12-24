@@ -4,6 +4,9 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Calendar, Package, FileText, LogOut, Menu, LayoutDashboard, Users, ClipboardList, FolderLock, Clock, Settings, User, Bell, ChevronDown, UserPlus } from 'lucide-react';
 import api from '../utils/api';
 import { formatDateTime } from '../utils/dateFormat';
+import SkipLink from './SkipLink';
+import { getRouteMeta } from '../config/routeMeta';
+import IconButton from './IconButton';
 import { useNotifications } from '../hooks/useNotifications';
 
 export default function Layout({ children }: { children: React.ReactNode }) {
@@ -139,6 +142,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen bg-gray-200 flex">
+      <SkipLink />
       {/* Mobile Overlay */}
       <AnimatePresence>
         {sidebarOpen && (
@@ -165,11 +169,11 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             <div className="w-8 h-8 gradient-bg-primary rounded-lg flex items-center justify-center">
               <LayoutDashboard className="w-5 h-5 text-white" />
             </div>
-            <h1 className="text-xl font-bold text-gradient-primary">Faculty Portal</h1>
+            <span className="text-xl font-bold tracking-tight text-gradient-primary">Faculty Portal</span>
           </div>
         </div>
 
-        <nav className="flex-1 px-4 py-6 space-y-2 overflow-y-auto custom-scrollbar">
+        <nav aria-label="Primary navigation" className="flex-1 px-4 py-6 space-y-2 overflow-y-auto custom-scrollbar">
           {visibleModules.map((module, index) => (
             <motion.div
               key={module.path}
@@ -179,8 +183,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             >
               <Link
                 to={module.path}
+                aria-current={location.pathname === module.path ? 'page' : undefined}
                 onClick={() => window.innerWidth < 1024 && setSidebarOpen(false)}
-                className={`group flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 ${
+                className={`group flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 ${
                   location.pathname === module.path
                     ? 'gradient-bg-primary text-white shadow-medium'
                     : 'text-secondary-700 hover:bg-secondary-100 hover:shadow-soft'
@@ -229,16 +234,17 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       <div className="flex-1 flex flex-col min-w-0">
         <header className="bg-white shadow-md px-6 py-4 flex items-center justify-between sticky top-0 z-10 border-b border-gray-200">
           <div className="flex items-center gap-4">
-            <button
+            <IconButton
               onClick={() => setSidebarOpen(!sidebarOpen)}
               className="btn btn-ghost p-2 text-secondary-600 hover:text-secondary-900 lg:hidden"
-              aria-label="Toggle menu"
+              ariaLabel="Toggle menu"
+              aria-expanded={sidebarOpen}
             >
-              <Menu className="w-6 h-6" />
-            </button>
+              <Menu className="w-6 h-6" aria-hidden="true" />
+            </IconButton>
             <div>
               <h2 className="text-xl font-semibold text-secondary-900">
-                {modules.find(m => m.path === location.pathname)?.name || 'Dashboard'}
+                {getRouteMeta(location.pathname)?.headerLabel || 'Dashboard'}
               </h2>
               <p className="text-sm text-secondary-600">Welcome back, {profile?.name}</p>
             </div>
@@ -246,21 +252,33 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
           <div className="flex items-center gap-3">
             <div className="relative" ref={notificationRef}>
-              <button
+              <IconButton
                 onClick={() => setNotificationOpen(!notificationOpen)}
                 className="btn btn-ghost p-2 relative"
+                ariaLabel={
+                  notificationCount > 0
+                    ? `Notifications (${notificationCount} pending)`
+                    : 'Notifications'
+                }
+                aria-expanded={notificationOpen}
+                aria-haspopup="true"
+                aria-controls="header-notifications-panel"
               >
-                <Bell className="w-5 h-5 text-secondary-600" />
+                <Bell className="w-5 h-5 text-secondary-600" aria-hidden="true" />
                 {notificationCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[20px] h-5 bg-danger-500 text-white text-xs font-semibold rounded-full flex items-center justify-center px-1.5">
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-1 -right-1 min-w-[20px] h-5 bg-danger-500 text-white text-xs font-semibold rounded-full flex items-center justify-center px-1.5"
+                  >
                     {notificationCount > 99 ? '99+' : notificationCount}
                   </span>
                 )}
-              </button>
+              </IconButton>
               
               <AnimatePresence>
                 {notificationOpen && (
                   <motion.div
+                    id="header-notifications-panel"
                     initial={{ opacity: 0, y: -10 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -10 }}
@@ -340,19 +358,24 @@ export default function Layout({ children }: { children: React.ReactNode }) {
               </AnimatePresence>
             </div>
             <div className="relative" ref={profileDropdownRef}>
-              <button
+              <IconButton
                 onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
                 className="flex items-center gap-2 btn btn-ghost p-2 hover:bg-secondary-100 rounded-lg"
+                ariaLabel="User profile menu"
+                aria-expanded={profileDropdownOpen}
+                aria-haspopup="true"
+                aria-controls="header-profile-menu"
               >
                 <div className="w-8 h-8 bg-primary-100 rounded-full flex items-center justify-center">
-                  <User className="w-4 h-4 text-primary-600" />
+                  <User className="w-4 h-4 text-primary-600" aria-hidden="true" />
                 </div>
-                <ChevronDown className="w-4 h-4 text-secondary-600" />
-              </button>
+                <ChevronDown className="w-4 h-4 text-secondary-600" aria-hidden="true" />
+              </IconButton>
               
               <AnimatePresence>
                 {profileDropdownOpen && (
                   <motion.div
+                    id="header-profile-menu"
                     initial={{ opacity: 0, y: -10 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -10 }}
@@ -410,7 +433,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="flex-1 overflow-auto p-6">
+        <main id="main-content" tabIndex={-1} className="flex-1 overflow-auto p-6 scroll-pt-28 sm:scroll-pt-20 focus:outline-none">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}

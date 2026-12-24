@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
+import axios from 'axios';
 import api from '../utils/api';
 import DataTable, { RowActionButton, type DataTableColumn } from '../components/DataTable';
+import { FormCheckbox, FormField, FormSelect } from '../components/form';
 
 interface User {
   id: number;
@@ -22,33 +24,49 @@ export default function AdminUsers() {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [query, setQuery] = useState('');
+  const [submittedQuery, setSubmittedQuery] = useState('');
+  const [refreshKey, setRefreshKey] = useState(0);
   const [status, setStatus] = useState('active');
   const [role, setRole] = useState('');
   const [loading, setLoading] = useState(false);
   const [selectedUsers, setSelectedUsers] = useState<number[]>([]);
 
   useEffect(() => {
-    fetchUsers();
-  }, [page, status, role]);
+    const controller = new AbortController();
 
-  const fetchUsers = async () => {
-    setLoading(true);
-    try {
-      const { data } = await api.get('/admin/users', {
-        params: { query, status, role, page, pageSize: 25 }
-      });
-      setUsers(data.items);
-      setTotal(data.total);
-    } catch (error) {
-      console.error('Failed to fetch users', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+    const fetchUsers = async () => {
+      setLoading(true);
+      try {
+        const { data } = await api.get('/admin/users', {
+          params: { query: submittedQuery, status, role, page, pageSize: 25 },
+          signal: controller.signal
+        });
+        if (!controller.signal.aborted) {
+          setUsers(data.items);
+          setTotal(data.total);
+        }
+      } catch (error) {
+        if (axios.isCancel(error)) return;
+        console.error('Failed to fetch users', error);
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    };
+
+    fetchUsers();
+
+    return () => controller.abort();
+  }, [page, status, role, submittedQuery, refreshKey]);
 
   const handleSearch = () => {
-    setPage(1);
-    fetchUsers();
+    if (page === 1 && submittedQuery === query) {
+      setRefreshKey((k) => k + 1);
+    } else {
+      setSubmittedQuery(query);
+      setPage(1);
+    }
   };
 
   const handleDelete = async (id: number) => {
@@ -56,7 +74,7 @@ export default function AdminUsers() {
     const reason = prompt('Reason for deletion:');
     try {
       await api.delete(`/admin/users/${id}`, { data: { reason } });
-      fetchUsers();
+      setRefreshKey((k) => k + 1);
     } catch (error) {
       alert('Failed to delete user');
     }
@@ -65,7 +83,7 @@ export default function AdminUsers() {
   const handleRestore = async (id: number) => {
     try {
       await api.post(`/admin/users/${id}/restore`);
-      fetchUsers();
+      setRefreshKey((k) => k + 1);
     } catch (error) {
       alert('Failed to restore user');
     }
@@ -88,7 +106,7 @@ export default function AdminUsers() {
     try {
       await api.post('/admin/users/bulk-delete', { ids: selectedUsers, reason });
       setSelectedUsers([]);
-      fetchUsers();
+      setRefreshKey((k) => k + 1);
     } catch (error) {
       alert('Failed to delete users');
     }
@@ -100,7 +118,7 @@ export default function AdminUsers() {
     try {
       await api.delete(`/admin/users/${id}/permanent`, { data: { reason } });
       alert('User permanently deleted from database');
-      fetchUsers();
+      setRefreshKey((k) => k + 1);
     } catch (error: any) {
       alert(error.response?.data?.error || 'Failed to permanently delete user');
     }
@@ -114,7 +132,7 @@ export default function AdminUsers() {
       await api.post('/admin/users/bulk-permanent-delete', { ids: selectedUsers, reason });
       alert('Users permanently deleted from database');
       setSelectedUsers([]);
-      fetchUsers();
+      setRefreshKey((k) => k + 1);
     } catch (error: any) {
       alert(error.response?.data?.error || 'Failed to permanently delete users');
     }
@@ -125,7 +143,7 @@ export default function AdminUsers() {
     try {
       await api.post(`/admin/users/${id}/approve`);
       alert('User approved successfully');
-      fetchUsers();
+      setRefreshKey((k) => k + 1);
       window.dispatchEvent(new Event('notificationUpdate'));
     } catch (error: any) {
       alert(error.response?.data?.error || 'Failed to approve user');
@@ -138,7 +156,7 @@ export default function AdminUsers() {
     try {
       await api.post(`/admin/users/${id}/reject`, { reason });
       alert('User registration rejected');
-      fetchUsers();
+      setRefreshKey((k) => k + 1);
       window.dispatchEvent(new Event('notificationUpdate'));
     } catch (error: any) {
       alert(error.response?.data?.error || 'Failed to reject user');
@@ -152,7 +170,7 @@ export default function AdminUsers() {
       await api.post('/admin/users/bulk-approve', { ids: selectedUsers });
       alert('Users approved successfully');
       setSelectedUsers([]);
-      fetchUsers();
+      setRefreshKey((k) => k + 1);
       window.dispatchEvent(new Event('notificationUpdate'));
     } catch (error: any) {
       alert(error.response?.data?.error || 'Failed to approve users');
@@ -179,12 +197,15 @@ export default function AdminUsers() {
         </div>
         
         <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 mb-4">
-          <input
+          <FormField
+            label="Search users"
+            hideLabel
             type="text"
             placeholder="Search by name, email, or employee ID"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="flex-1 px-3 sm:px-4 py-2 border rounded text-sm sm:text-base"
+            containerClassName="flex-1"
+            className="w-full px-3 sm:px-4 py-2 border rounded text-sm sm:text-base"
           />
           <button onClick={handleSearch} className="px-4 sm:px-6 py-2 bg-blue-600 text-white rounded text-sm sm:text-base whitespace-nowrap">
             Search
@@ -192,19 +213,31 @@ export default function AdminUsers() {
         </div>
 
         <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 mb-4">
-          <select value={status} onChange={(e) => setStatus(e.target.value)} className="px-3 sm:px-4 py-2 border rounded text-sm sm:text-base">
+          <FormSelect
+            label="Filter by status"
+            hideLabel
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+            className="w-full sm:w-auto px-3 sm:px-4 py-2 border rounded text-sm sm:text-base"
+          >
             <option value="active">Active</option>
             <option value="deleted">Deleted</option>
             <option value="inactive">Inactive</option>
             <option value="">All</option>
-          </select>
+          </FormSelect>
 
-          <select value={role} onChange={(e) => setRole(e.target.value)} className="px-3 sm:px-4 py-2 border rounded text-sm sm:text-base">
+          <FormSelect
+            label="Filter by role"
+            hideLabel
+            value={role}
+            onChange={(e) => setRole(e.target.value)}
+            className="w-full sm:w-auto px-3 sm:px-4 py-2 border rounded text-sm sm:text-base"
+          >
             <option value="">All Roles</option>
             <option value="FACULTY">Faculty</option>
             <option value="ADMIN">Admin</option>
             <option value="HOD">HOD</option>
-          </select>
+          </FormSelect>
 
           {selectedUsers.length > 0 && (
             <>
@@ -243,9 +276,9 @@ export default function AdminUsers() {
                     id: 'select',
                     headerClassName: 'px-3 sm:px-4 py-3 text-left',
                     header: (
-                      <input
-                        type="checkbox"
-                        aria-label="Select all users"
+                      <FormCheckbox
+                        label="Select all users"
+                        hideLabel
                         onChange={(e) =>
                           setSelectedUsers(e.target.checked ? users.map((u) => u.id) : [])
                         }
@@ -254,9 +287,9 @@ export default function AdminUsers() {
                       />
                     ),
                     render: (user) => (
-                      <input
-                        type="checkbox"
-                        aria-label={`Select ${user.name}`}
+                      <FormCheckbox
+                        label={`Select ${user.name}`}
+                        hideLabel
                         checked={selectedUsers.includes(user.id)}
                         onChange={() => toggleSelect(user.id)}
                         className="rounded"
