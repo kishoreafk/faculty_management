@@ -124,7 +124,10 @@ describe('Schema hygiene, admin bootstrap, and force_password_reset enforcement'
         );
         return [matches, []];
       }
-      if (sql.includes('SELECT id, active, deleted, approved FROM faculty WHERE id = ?')) {
+      if (
+        sql.includes('SELECT id, active, deleted, approved FROM faculty WHERE id = ?') ||
+        (sql.includes('FROM faculty f') && sql.includes('JOIN roles r ON f.role_id = r.id') && sql.includes('WHERE f.id = ?'))
+      ) {
         const id = Number(params[0]);
         const match = facultyRows.find((row) => row.id === id);
         return [
@@ -132,9 +135,12 @@ describe('Schema hygiene, admin bootstrap, and force_password_reset enforcement'
             ? [
                 {
                   id: match.id,
+                  email: match.email,
                   active: match.active ? 1 : 0,
                   deleted: match.deleted ? 1 : 0,
-                  approved: match.approved ? 1 : 0
+                  approved: match.approved ? 1 : 0,
+                  role_name: match.role_name,
+                  token_version: 1
                 }
               ]
             : [],
@@ -172,6 +178,9 @@ describe('Schema hygiene, admin bootstrap, and force_password_reset enforcement'
       }
       if (sql.includes('UPDATE faculty SET last_login = NOW() WHERE id = ?')) {
         return [{ affectedRows: 1 }, []];
+      }
+      if (sql.includes('SELECT COUNT(*) as total FROM faculty f')) {
+        return [[{ total: facultyRows.length }], []];
       }
       if (sql.includes('FROM faculty f') && sql.includes('JOIN faculty_types ft')) {
         return [facultyRows, []];

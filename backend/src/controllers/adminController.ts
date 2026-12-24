@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import { pool } from '../config/database.js';
 import { AuthRequest, invalidateAuthStatusCache } from '../middleware/auth.js';
+import { parseLimitOffsetPagination, parseStatusFilter } from '../utils/pagination.js';
 import {
   canAssignRole,
   canManageTargetRole,
@@ -9,6 +10,12 @@ import {
   isSameUser,
   normalizeRole
 } from '../utils/roleHierarchy.js';
+
+const FACULTY_SAFE_LIST_COLUMNS = `
+  f.id, f.employee_id, f.name, f.email, f.role_id, f.faculty_type_id,
+  f.department, f.designation, f.doj, f.gender, f.experience_years,
+  f.qualification, f.approved, f.active, f.assigned_timetable_file_id, f.created_at
+`;
 
 export const getPendingFaculty = async (req: AuthRequest, res: Response) => {
   try {

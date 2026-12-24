@@ -88,6 +88,7 @@ CREATE TABLE faculty (
   deleted_at TIMESTAMP NULL,
   created_by_admin INT NULL,
   force_password_reset BOOLEAN DEFAULT FALSE,
+  token_version INT NOT NULL DEFAULT 1,
   last_login TIMESTAMP NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (role_id) REFERENCES roles(id),

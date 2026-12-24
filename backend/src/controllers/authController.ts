@@ -58,12 +58,15 @@ export const login = async (req: Request, res: Response) => {
       return res.status(401).json({ error: 'Invalid credentials' });
     }
 
+    const tokenVersion = Number(user.token_version ?? 1);
+
     if (Boolean(user.force_password_reset)) {
       const passwordResetToken = jwt.sign(
         {
           id: user.id,
           email: user.email,
           role: user.role_name,
+          tokenVersion,
           purpose: 'password_reset',
           forcePasswordReset: true
         },
@@ -78,9 +81,9 @@ export const login = async (req: Request, res: Response) => {
         passwordResetToken
       });
     }
-    
+
     const accessToken = jwt.sign(
-      { id: user.id, email: user.email, role: user.role_name },
+      { id: user.id, email: user.email, role: user.role_name, tokenVersion },
       (process.env.JWT_SECRET || 'default-secret') as string,
       { expiresIn: process.env.JWT_EXPIRES_IN || '1h' } as any
     );
