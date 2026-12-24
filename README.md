@@ -213,7 +213,7 @@ NIT Faculty Management/
 ### For Administrators
 
 #### 🔐 System Access
-- **Login**: Use default admin credentials (admin@university.edu / admin123)
+- **Login**: Sign in with the initial `SUPER_ADMIN` account provisioned via `npm run bootstrap:admin` (you will be prompted to rotate any temporary bootstrap password via `POST /api/auth/change-password` before accessing the dashboard)
 - **Dashboard**: Overview of all pending approvals, system statistics, and quick actions
 - **Navigation**: Sidebar with all administrative modules
 
@@ -374,12 +374,14 @@ UPLOAD_DIR=./uploads
 # Start MySQL service
 mysql -u root -p
 
-# Create database and import schema
+# Create database and import schema (contains DDL, lookup tables, and form definitions only — no default user accounts)
 CREATE DATABASE faculty_management;
 USE faculty_management;
 SOURCE database/schema.sql;
 EXIT;
 ```
+
+> **Note:** `database/schema.sql` intentionally does not insert any user accounts. For optional local-only test fixtures, see `database/seed.dev.sql` (never import `seed.dev.sql` in staging or production).
 
 #### 4. **Backend Installation**
 ```bash
@@ -432,13 +434,22 @@ npm run build    # Creates dist/ directory
 npm start        # Serves frontend from dist/
 ```
 
-#### **Default Login Credentials**
-- **Administrator**:
-  - Email: `admin@university.edu`
-  - Password: `admin123`
-- **Faculty Example**:
-  - Email: Create new faculty via admin panel
-  - Password: Set during user creation
+#### **Initial Admin Bootstrap**
+No default user accounts are seeded by `database/schema.sql`. After installing backend dependencies, provision the first `SUPER_ADMIN` account with strong credentials via environment variables:
+
+```bash
+cd backend
+BOOTSTRAP_ADMIN_EMAIL="admin@your-domain.edu" \
+BOOTSTRAP_ADMIN_NAME="System Administrator" \
+BOOTSTRAP_ADMIN_PASSWORD="YourStrong!BootstrapPassword1" \
+npm run bootstrap:admin
+```
+
+- The script fails closed if required variables are missing or if `BOOTSTRAP_ADMIN_PASSWORD` does not meet minimum strength requirements (at least 12 characters with uppercase, lowercase, number, and special character).
+- Re-running the script is idempotent and will never overwrite an existing `SUPER_ADMIN` account.
+- By default (`BOOTSTRAP_ADMIN_TEMPORARY_PASSWORD` unset or `true`), `force_password_reset` is set to `TRUE`: logging in returns HTTP `403` (`PASSWORD_RESET_REQUIRED`) with a short-lived `passwordResetToken` that can only be used with `POST /api/auth/change-password` before issuing a normal session.
+- **Faculty Accounts**:
+  - Create new faculty via the admin panel or self-registration + admin approval.
 
 ### Verification Steps
 

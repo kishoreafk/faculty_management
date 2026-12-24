@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import api from '../utils/api';
 import { useNavigate } from 'react-router-dom';
 import { useToast } from '../components/ToastProvider';
+import { FormField, FormSelect } from '../components/form';
 
 export default function AdminCreateUser() {
   const navigate = useNavigate();
@@ -52,121 +53,112 @@ export default function AdminCreateUser() {
       <h1 className="text-3xl font-bold mb-6">Create New User</h1>
 
       <form onSubmit={handleSubmit} className="bg-white rounded-lg shadow p-6 space-y-4">
-        <div>
-          <label className="block text-sm font-medium mb-1">Employee ID *</label>
-          <input
-            type="text"
-            name="employee_id"
-            value={formData.employee_id}
-            onChange={handleChange}
-            required
-            className="w-full px-4 py-2 border rounded"
-          />
-        </div>
+        <FormField
+          label="Employee ID *"
+          type="text"
+          name="employee_id"
+          value={formData.employee_id}
+          onChange={handleChange}
+          required
+          labelClassName="block text-sm font-medium mb-1"
+          className="w-full px-4 py-2 border rounded"
+        />
 
-        <div>
-          <label className="block text-sm font-medium mb-1">Full Name *</label>
-          <input
-            type="text"
-            name="name"
-            value={formData.name}
-            onChange={handleChange}
-            required
-            className="w-full px-4 py-2 border rounded"
-          />
-        </div>
+        <FormField
+          label="Full Name *"
+          type="text"
+          name="name"
+          value={formData.name}
+          onChange={handleChange}
+          required
+          labelClassName="block text-sm font-medium mb-1"
+          className="w-full px-4 py-2 border rounded"
+        />
 
-        <div>
-          <label className="block text-sm font-medium mb-1">Email *</label>
-          <input
-            type="email"
-            name="email"
-            value={formData.email}
-            onChange={handleChange}
-            required
-            className="w-full px-4 py-2 border rounded"
-          />
-        </div>
+        <FormField
+          label="Email *"
+          type="email"
+          name="email"
+          value={formData.email}
+          onChange={handleChange}
+          required
+          labelClassName="block text-sm font-medium mb-1"
+          className="w-full px-4 py-2 border rounded"
+        />
 
-        <div>
-          <label className="block text-sm font-medium mb-1">Password *</label>
-          <input
-            type="password"
-            name="password"
-            value={formData.password}
-            onChange={handleChange}
-            required
-            className="w-full px-4 py-2 border rounded"
-          />
-        </div>
+        <FormField
+          label="Password *"
+          type="password"
+          name="password"
+          value={formData.password}
+          onChange={handleChange}
+          required
+          labelClassName="block text-sm font-medium mb-1"
+          className="w-full px-4 py-2 border rounded"
+        />
 
-        <div>
-          <label className="block text-sm font-medium mb-1">Department *</label>
-          <input
-            type="text"
-            name="department"
-            value={formData.department}
-            onChange={handleChange}
-            required
-            className="w-full px-4 py-2 border rounded"
-          />
-        </div>
+        <FormField
+          label="Department *"
+          type="text"
+          name="department"
+          value={formData.department}
+          onChange={handleChange}
+          required
+          labelClassName="block text-sm font-medium mb-1"
+          className="w-full px-4 py-2 border rounded"
+        />
 
-        <div>
-          <label className="block text-sm font-medium mb-1">Designation *</label>
-          <input
-            type="text"
-            name="designation"
-            value={formData.designation}
-            onChange={handleChange}
-            required
-            className="w-full px-4 py-2 border rounded"
-          />
-        </div>
+        <FormField
+          label="Designation *"
+          type="text"
+          name="designation"
+          value={formData.designation}
+          onChange={handleChange}
+          required
+          labelClassName="block text-sm font-medium mb-1"
+          className="w-full px-4 py-2 border rounded"
+        />
 
-        <div>
-          <label className="block text-sm font-medium mb-1">Joining Date *</label>
-          <input
-            type="date"
-            name="joining_date"
-            value={formData.joining_date}
-            onChange={handleChange}
-            required
-            className="w-full px-4 py-2 border rounded"
-          />
-        </div>
+        <FormField
+          label="Joining Date *"
+          type="date"
+          name="joining_date"
+          value={formData.joining_date}
+          onChange={handleChange}
+          required
+          labelClassName="block text-sm font-medium mb-1"
+          className="w-full px-4 py-2 border rounded"
+        />
 
-        <div>
-          <label className="block text-sm font-medium mb-1">Faculty Type *</label>
-          <select
-            name="faculty_type_id"
-            value={formData.faculty_type_id}
-            onChange={handleChange}
-            required
-            className="w-full px-4 py-2 border rounded"
-          >
-            <option value="">Select Faculty Type</option>
-            {facultyTypes.map((type) => (
-              <option key={type.id} value={type.id}>
-                {type.name} ({type.category})
-              </option>
-            ))}
-          </select>
-        </div>
+        <FormSelect
+          label="Faculty Type *"
+          name="faculty_type_id"
+          value={formData.faculty_type_id}
+          onChange={handleChange}
+          required
+          labelClassName="block text-sm font-medium mb-1"
+          className="w-full px-4 py-2 border rounded"
+        >
+          <option value="">Select Faculty Type</option>
+          {facultyTypes.map((type) => (
+            <option key={type.id} value={type.id}>
+              {type.name} ({type.category})
+            </option>
+          ))}
+        </FormSelect>
 
-        <div>
-          <label className="block text-sm font-medium mb-1">Role *</label>
-          <select
-            name="role"
-            value={formData.role}
-            onChange={handleChange}
-            className="w-full px-4 py-2 border rounded"
-          >
-            <option value="FACULTY">Faculty</option>
-            <option value="HOD">HOD</option>
-            <option value="ADMIN">Admin</option>
-          </select>
-        </div>
+        <FormSelect
+          label="Role *"
+          name="role"
+          value={formData.role}
+          onChange={handleChange}
+          labelClassName="block text-sm font-medium mb-1"
+          className="w-full px-4 py-2 border rounded"
+        >
+          <option value="FACULTY">Faculty</option>
+          <option value="HOD">HOD</option>
+          <option value="ADMIN">Admin</option>
+        </FormSelect>
 
         <div className="flex gap-4 pt-4">
           <button

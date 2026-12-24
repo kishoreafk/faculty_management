@@ -2,6 +2,7 @@ import { Component, type ReactNode, Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import Layout from './components/Layout';
 import { ToastProvider } from './components/ToastProvider';
+import { usePageTitle } from './hooks/usePageTitle';
 
 const Login = lazy(() => import('./pages/Login'));
 const Signup = lazy(() => import('./pages/Signup'));
@@ -101,6 +102,7 @@ function ProtectedLayoutRoute({ children }: { children: ReactNode }) {
 
 function AppRoutes() {
   const location = useLocation();
+  usePageTitle();
 
   return (
     <RouteErrorBoundary resetKey={location.pathname}>

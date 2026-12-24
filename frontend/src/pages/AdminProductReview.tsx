@@ -5,24 +5,39 @@ import { CheckCircle, XCircle } from 'lucide-react';
 import api from '../utils/api';
 import { formatDate, formatDateTime } from '../utils/dateFormat';
 import { useToast } from '../components/ToastProvider';
+import { FormTextarea } from '../components/form';
 
 export default function AdminProductReview() {
   const navigate = useNavigate();
   const toast = useToast();
-  const [requests, setRequests] = useState([]);
+  const [requests, setRequests] = useState<any[]>([]);
   const [selectedRequest, setSelectedRequest] = useState<any>(null);
   const [reason, setReason] = useState('');
   const [loading, setLoading] = useState(false);
   const [showReasonModal, setShowReasonModal] = useState(false);
   const [reviewAction, setReviewAction] = useState<'APPROVED' | 'REJECTED' | null>(null);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const pageSize = 25;
 
   useEffect(() => {
     loadRequests();
-  }, []);
+  }, [page]);
 
   const loadRequests = async () => {
-    const res = await api.get('/admin/product-requests');
-    setRequests(res.data.filter((r: any) => r.status === 'PENDING'));
+    const offset = (page - 1) * pageSize;
+    const res = await api.get('/admin/product-requests', {
+      params: { status: 'PENDING', limit: pageSize, offset }
+    });
+    const items = Array.isArray(res.data) ? res.data : [];
+    const totalHeader = res.headers['x-total-count'];
+    const totalCount = totalHeader !== undefined ? Number(totalHeader) : items.length;
+    if (items.length === 0 && page > 1 && totalCount > 0) {
+      setPage(page - 1);
+      return;
+    }
+    setRequests(items);
+    setTotal(totalCount);
   };
 
   const handleReview = async (action: 'APPROVED' | 'REJECTED') => {
@@ -59,7 +74,10 @@ export default function AdminProductReview() {
     <div className="min-h-screen bg-gray-50 p-6">
       <div className="max-w-7xl mx-auto">
         <div className="flex justify-between items-center mb-6">
-          <h1 className="text-3xl font-bold">Product Request Reviews</h1>
+          <div>
+            <h1 className="text-3xl font-bold">Product Request Reviews</h1>
+            <p className="text-sm text-gray-600 mt-1">Pending Requests ({total})</p>
+          </div>
           <button
             onClick={() => navigate('/admin/product-log')}
             className="bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700 transition font-medium"
@@ -88,7 +106,7 @@ export default function AdminProductReview() {
                 <div className="flex justify-between items-start">
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-2">
-                      <h3 className="text-xl font-semibold">{req.item_name}</h3>
+                      <h2 className="text-xl font-semibold">{req.item_name}</h2>
                       <span className={`text-xs px-2 py-1 rounded font-medium ${
                         req.status === 'PENDING' ? 'bg-yellow-100 text-yellow-800' :
                         req.status === 'APPROVED' ? 'bg-green-100 text-green-800' :
@@ -119,6 +137,31 @@ export default function AdminProductReview() {
             ))}
           </div>
         )}
+
+        <div className="mt-6 flex flex-col sm:flex-row justify-between items-center gap-3 bg-white p-4 rounded-lg shadow">
+          <div className="text-sm text-gray-600">
+            Showing {requests.length} of {total} pending requests
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              disabled={page === 1}
+              className="px-4 py-2 border rounded-lg disabled:opacity-50 text-sm hover:bg-gray-50"
+            >
+              Previous
+            </button>
+            <span className="px-3 py-2 text-sm text-gray-700">
+              Page {page} of {Math.max(1, Math.ceil(total / pageSize))}
+            </span>
+            <button
+              onClick={() => setPage((p) => p + 1)}
+              disabled={page * pageSize >= total}
+              className="px-4 py-2 border rounded-lg disabled:opacity-50 text-sm hover:bg-gray-50"
+            >
+              Next
+            </button>
+          </div>
+        </div>
 
         {selectedRequest && (
           <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
@@ -201,7 +244,9 @@ export default function AdminProductReview() {
               <p className="text-sm text-gray-600 mb-4">
                 Please provide a reason for {reviewAction?.toLowerCase()} this product request.
               </p>
-              <textarea
+              <FormTextarea
+                label={`Reason for ${reviewAction?.toLowerCase() ?? 'reviewing'} product request`}
+                hideLabel
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 placeholder="Enter reason..."

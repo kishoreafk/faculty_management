@@ -1,7 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import api from '../utils/api';
 import LoadingIndicator from '../components/LoadingIndicator';
 import { useToast } from '../components/ToastProvider';
+import { FormField, FormSelect } from '../components/form';
 
 interface TimetableFile {
   id: number;
@@ -64,7 +65,7 @@ export default function AdminTimetableAssignment() {
     try {
       await api.post('/admin/timetables/assign', { fileId, facultyId });
       toast.success('Timetable assigned successfully');
-      setSelectedFacultyByFile(prev => ({ ...prev, [fileId]: '' }));
+      setSelectedFacultyByFile((prev) => ({ ...prev, [fileId]: '' }));
       fetchFiles();
       fetchFaculty();
     } catch (error: any) {
@@ -89,13 +90,24 @@ export default function AdminTimetableAssignment() {
     window.open(`${api.defaults.baseURL}/timetables/${id}/preview`, '_blank');
   };
 
-  const filteredFiles = files.filter(file => 
-    (!selectedFaculty || file.faculty_id.toString() === selectedFaculty) &&
-    (!searchQuery || 
-      file.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      file.faculty_name.toLowerCase().includes(searchQuery.toLowerCase())
-    )
-  );
+  const fileById = useMemo(() => {
+    const map = new Map<number, TimetableFile>();
+    for (const file of files) {
+      map.set(file.id, file);
+    }
+    return map;
+  }, [files]);
+
+  const filteredFiles = useMemo(() => {
+    const normalizedQuery = searchQuery.toLowerCase();
+    return files.filter(
+      (file) =>
+        (!selectedFaculty || file.faculty_id.toString() === selectedFaculty) &&
+        (!normalizedQuery ||
+          file.title.toLowerCase().includes(normalizedQuery) ||
+          file.faculty_name.toLowerCase().includes(normalizedQuery))
+    );
+  }, [files, selectedFaculty, searchQuery]);
 
   return (
     <div className="max-w-7xl mx-auto p-6">
@@ -115,7 +127,10 @@ export default function AdminTimetableAssignment() {
               </thead>
               <tbody className="divide-y">
                 {faculty.map(fac => {
-                  const assignedFile = files.find(f => f.id === fac.assigned_timetable_file_id);
+                  const assignedFile =
+                    fac.assigned_timetable_file_id !== null
+                      ? fileById.get(fac.assigned_timetable_file_id)
+                      : undefined;
                   return (
                     <tr key={fac.id} className="hover:bg-gray-50">
                       <td className="px-4 py-3">{fac.name}</td>
@@ -154,14 +169,19 @@ export default function AdminTimetableAssignment() {
           <div className="p-4 border-b">
             <h2 className="text-xl font-semibold mb-4">All Timetable Files</h2>
             <div className="flex gap-4">
-              <input
+              <FormField
+                label="Search timetable files"
+                hideLabel
                 type="text"
                 placeholder="Search by title or faculty name..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="flex-1 border rounded px-3 py-2"
+                containerClassName="flex-1"
+                className="w-full border rounded px-3 py-2"
               />
-              <select
+              <FormSelect
+                label="Filter by faculty"
+                hideLabel
                 value={selectedFaculty}
                 onChange={(e) => setSelectedFaculty(e.target.value)}
                 className="border rounded px-3 py-2"
@@ -170,7 +190,7 @@ export default function AdminTimetableAssignment() {
                 {faculty.map(fac => (
                   <option key={fac.id} value={fac.id}>{fac.name}</option>
                 ))}
-              </select>
+              </FormSelect>
             </div>
           </div>
           {loading ? (
@@ -214,7 +234,7 @@ export default function AdminTimetableAssignment() {
                         )}
                       </td>
                       <td className="px-4 py-3 text-sm">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
                             onClick={() => handlePreview(file.id)}
@@ -222,8 +242,9 @@ export default function AdminTimetableAssignment() {
                           >
                             Preview
                           </button>
-                          <select
-                            aria-label={`Select faculty for ${file.title}`}
+                          <FormSelect
+                            label={`Select faculty for ${file.title}`}
+                            hideLabel
                             value={selectedFacultyByFile[file.id] || ''}
                             onChange={(e) => {
                               const value = e.target.value;
@@ -238,7 +259,7 @@ export default function AdminTimetableAssignment() {
                             {faculty.map(fac => (
                               <option key={fac.id} value={fac.id}>{fac.name}</option>
                             ))}
-                          </select>
+                          </FormSelect>
                           <button
                             type="button"
                             disabled={!selectedFacultyByFile[file.id]}

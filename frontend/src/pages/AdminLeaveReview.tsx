@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import api from '../utils/api';
 import { formatDateTime } from '../utils/dateFormat';
 import { useToast } from '../components/ToastProvider';
+import { FormTextarea } from '../components/form';
 import SelectableCard from '../components/SelectableCard';
 
 export default function AdminLeaveReview() {
@@ -12,15 +13,29 @@ export default function AdminLeaveReview() {
   const [pendingLeaves, setPendingLeaves] = useState<any[]>([]);
   const [selectedLeave, setSelectedLeave] = useState<any>(null);
   const [loading, setLoading] = useState(false);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const pageSize = 25;
 
   useEffect(() => {
     loadPendingLeaves();
-  }, []);
+  }, [page]);
 
   const loadPendingLeaves = async () => {
     try {
-      const res = await api.get('/leave/pending', { params: { status: 'PENDING' } });
-      setPendingLeaves(res.data.filter((l: any) => l.status === 'PENDING'));
+      const offset = (page - 1) * pageSize;
+      const res = await api.get('/leave/pending', {
+        params: { status: 'PENDING', limit: pageSize, offset }
+      });
+      const items = Array.isArray(res.data) ? res.data : [];
+      const totalHeader = res.headers['x-total-count'];
+      const totalCount = totalHeader !== undefined ? Number(totalHeader) : items.length;
+      if (items.length === 0 && page > 1 && totalCount > 0) {
+        setPage(page - 1);
+        return;
+      }
+      setPendingLeaves(items);
+      setTotal(totalCount);
     } catch (err) {
       console.error('Failed to load pending leaves', err);
     }
@@ -99,9 +114,9 @@ export default function AdminLeaveReview() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Pending List */}
           <div className="bg-white rounded-lg shadow p-6">
-            <h2 className="text-xl font-semibold mb-4">Pending Applications ({pendingLeaves.length})</h2>
+            <h2 className="text-xl font-semibold mb-4">Pending Applications ({total})</h2>
             
-            <div className="space-y-3 max-h-[calc(100vh-200px)] overflow-y-auto p-1">
+            <div className="space-y-3 max-h-[calc(100vh-260px)] overflow-y-auto p-1">
               {pendingLeaves.map((leave) => (
                 <SelectableCard
                   key={leave.id}
@@ -140,6 +155,31 @@ export default function AdminLeaveReview() {
                   No pending applications
                 </div>
               )}
+            </div>
+
+            <div className="mt-4 pt-4 border-t flex justify-between items-center text-sm">
+              <span className="text-gray-600">
+                Showing {pendingLeaves.length} of {total}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  disabled={page === 1}
+                  className="px-3 py-1 border rounded disabled:opacity-50 hover:bg-gray-50"
+                >
+                  Previous
+                </button>
+                <span>
+                  Page {page} of {Math.max(1, Math.ceil(total / pageSize))}
+                </span>
+                <button
+                  onClick={() => setPage((p) => p + 1)}
+                  disabled={page * pageSize >= total}
+                  className="px-3 py-1 border rounded disabled:opacity-50 hover:bg-gray-50"
+                >
+                  Next
+                </button>
+              </div>
             </div>
           </div>
 
@@ -309,7 +349,9 @@ export default function AdminLeaveReview() {
               <p className="text-sm text-gray-600 mb-4">
                 Please provide a reason for {reviewAction?.toLowerCase()} this leave request.
               </p>
-              <textarea
+              <FormTextarea
+                label={`Reason for ${reviewAction?.toLowerCase() ?? 'reviewing'} leave application`}
+                hideLabel
                 value={reasonText}
                 onChange={(e) => setReasonText(e.target.value)}
                 placeholder="Enter reason..."

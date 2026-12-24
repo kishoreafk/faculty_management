@@ -3,6 +3,8 @@ import { useForm } from 'react-hook-form';
 import { motion } from 'framer-motion';
 import api from '../utils/api';
 import StatusBanner from '../components/StatusBanner';
+import { FormField } from '../components/form';
+import AuthLayout from '../components/AuthLayout';
 
 interface LoginFormValues {
   email: string;
@@ -44,7 +46,7 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-primary-50 via-accent-50 to-secondary-100 p-4 relative overflow-hidden">
+    <AuthLayout className="min-h-screen flex items-center justify-center bg-gradient-to-br from-primary-50 via-accent-50 to-secondary-100 p-4 relative overflow-hidden">
       {/* Background Pattern */}
       <div className="absolute inset-0 opacity-5">
         <div className="absolute top-20 left-20 w-32 h-32 bg-primary-500 rounded-full blur-3xl"></div>
@@ -89,43 +91,35 @@ export default function Login() {
           noValidate
           className="space-y-6"
         >
-          <div>
-            <label htmlFor="login-email" className="form-label">Email Address</label>
-            <input
-              id="login-email"
-              {...register('email', {
-                required: 'Email address is required',
-                pattern: {
-                  value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
-                  message: 'Please enter a valid email address',
-                },
-              })}
-              type="email"
-              aria-invalid={errors.email ? 'true' : 'false'}
-              aria-describedby={errors.email ? 'login-email-error' : undefined}
-              className={`form-input ${errors.email ? 'border-danger-500' : ''}`}
-              placeholder="your.email@university.edu"
-            />
-            {errors.email && (
-              <p id="login-email-error" className="form-error">{errors.email.message}</p>
-            )}
-          </div>
+          <FormField
+            id="login-email"
+            {...register('email', {
+              required: 'Email address is required',
+              pattern: {
+                value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
+                message: 'Please enter a valid email address',
+              },
+            })}
+            label="Email Address"
+            type="email"
+            autoComplete="email"
+            aria-invalid={errors.email ? 'true' : 'false'}
+            error={errors.email?.message}
+            className={`form-input ${errors.email ? 'border-danger-500' : ''}`}
+            placeholder="your.email@university.edu"
+          />
 
-          <div>
-            <label htmlFor="login-password" className="form-label">Password</label>
-            <input
-              id="login-password"
-              {...register('password', { required: 'Password is required' })}
-              type="password"
-              aria-invalid={errors.password ? 'true' : 'false'}
-              aria-describedby={errors.password ? 'login-password-error' : undefined}
-              className={`form-input ${errors.password ? 'border-danger-500' : ''}`}
-              placeholder="Enter your password"
-            />
-            {errors.password && (
-              <p id="login-password-error" className="form-error">{errors.password.message}</p>
-            )}
-          </div>
+          <FormField
+            id="login-password"
+            {...register('password', { required: 'Password is required' })}
+            label="Password"
+            type="password"
+            autoComplete="current-password"
+            aria-invalid={errors.password ? 'true' : 'false'}
+            error={errors.password?.message}
+            className={`form-input ${errors.password ? 'border-danger-500' : ''}`}
+            placeholder="Enter your password"
+          />
 
           <StatusBanner variant="error" message={error} />
 
@@ -153,6 +147,6 @@ export default function Login() {
           </p>
         </motion.div>
       </motion.div>
-    </div>
+    </AuthLayout>
   );
 }

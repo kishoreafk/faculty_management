@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form';
 import api from '../utils/api';
 import StatusBanner from './StatusBanner';
 import { useToast } from './ToastProvider';
+import { FormCheckbox, FormField, FormSelect, FormTextarea } from './form';
 
 interface LeaveFormProps {
   onSuccess: () => void;
@@ -174,138 +175,124 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
 
       {/* Leave Details */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div>
-          <label htmlFor="leave-type" className="block text-sm font-medium mb-1">Leave Type *</label>
-          <select
-            id="leave-type"
-            {...register('leave_type_id', { required: 'Please select a leave type' })}
-            aria-invalid={errors.leave_type_id ? 'true' : 'false'}
-            aria-describedby={errors.leave_type_id ? 'leave-type-error' : undefined}
-            className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none ${errors.leave_type_id ? 'border-danger-500' : ''}`}
-          >
-            <option value="">Select Leave Type</option>
-            {balances.map((b: any) => (
-              <option key={b.leave_type_id} value={b.leave_type_id}>
-                {b.name} (Available: {b.available?.toFixed(1)} days)
-              </option>
-            ))}
-          </select>
-          {errors.leave_type_id && (
-            <p id="leave-type-error" className="form-error">{errors.leave_type_id.message}</p>
-          )}
-          <div aria-live="polite" aria-atomic="true" className="mt-1">
-            {selectedBalance && (
-              <p className="text-xs text-gray-500">
-                Balance: {selectedBalance.balance?.toFixed(1)} | Reserved: {selectedBalance.reserved?.toFixed(1)}
-              </p>
-            )}
-          </div>
-        </div>
+        <FormSelect
+          id="leave-type"
+          {...register('leave_type_id', { required: 'Please select a leave type' })}
+          label="Leave Type *"
+          aria-invalid={errors.leave_type_id ? 'true' : 'false'}
+          error={errors.leave_type_id?.message}
+          labelClassName="block text-sm font-medium mb-1"
+          className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none ${errors.leave_type_id ? 'border-danger-500' : ''}`}
+          helperText={
+            <div aria-live="polite" aria-atomic="true" className="mt-1">
+              {selectedBalance && (
+                <p className="text-xs text-gray-500">
+                  Balance: {selectedBalance.balance?.toFixed(1)} | Reserved: {selectedBalance.reserved?.toFixed(1)}
+                </p>
+              )}
+            </div>
+          }
+        >
+          <option value="">Select Leave Type</option>
+          {balances.map((b: any) => (
+            <option key={b.leave_type_id} value={b.leave_type_id}>
+              {b.name} (Available: {b.available?.toFixed(1)} days)
+            </option>
+          ))}
+        </FormSelect>
 
-        <div>
-          <label htmlFor="leave-category" className="block text-sm font-medium mb-1">Leave Category</label>
-          <select
-            id="leave-category"
-            {...register('leave_category')}
-            className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-          >
-            <option value="FULL_DAY">Full Day</option>
-            <option value="HALF_DAY">Half Day</option>
-            <option value="HOURLY">Hourly</option>
-          </select>
-        </div>
-
-        <div>
-          <label htmlFor="leave-start-date" className="block text-sm font-medium mb-1">Start Date *</label>
-          <input
-            id="leave-start-date"
-            {...register('start_date', { required: 'Start date is required' })}
-            type="date"
-            min={new Date().toISOString().split('T')[0]}
-            aria-invalid={errors.start_date ? 'true' : 'false'}
-            aria-describedby={errors.start_date ? 'leave-start-date-error' : undefined}
-            className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none ${errors.start_date ? 'border-danger-500' : ''}`}
-          />
-          {errors.start_date && (
-            <p id="leave-start-date-error" className="form-error">{errors.start_date.message}</p>
-          )}
-        </div>
-
-        <div>
-          <label htmlFor="leave-end-date" className="block text-sm font-medium mb-1">End Date *</label>
-          <input
-            id="leave-end-date"
-            {...register('end_date', {
-              required: 'End date is required',
-              validate: (value) =>
-                !startDate || value >= startDate || 'End date cannot be earlier than start date',
-            })}
-            type="date"
-            min={startDate || new Date().toISOString().split('T')[0]}
-            aria-invalid={errors.end_date ? 'true' : 'false'}
-            aria-describedby={errors.end_date ? 'leave-end-date-error' : undefined}
-            className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none ${errors.end_date ? 'border-danger-500' : ''}`}
-          />
-          {errors.end_date && (
-            <p id="leave-end-date-error" className="form-error">{errors.end_date.message}</p>
-          )}
-        </div>
-
-        <div>
-          <label htmlFor="leave-total-days" className="block text-sm font-medium mb-1">Total Days *</label>
-          <input
-            id="leave-total-days"
-            {...register('total_days')}
-            type="number"
-            step="0.5"
-            className="w-full px-4 py-2 border rounded-lg bg-gray-50"
-            readOnly
-          />
-        </div>
-
-        <div>
-          <label htmlFor="leave-contact" className="block text-sm font-medium mb-1">Contact During Leave</label>
-          <input
-            id="leave-contact"
-            {...register('contact_during_leave')}
-            type="text"
-            placeholder="Phone/Email"
-            className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-          />
-        </div>
-      </div>
-
-      <div>
-        <label htmlFor="leave-reason" className="block text-sm font-medium mb-1">Reason for Leave *</label>
-        <textarea
-          id="leave-reason"
-          {...register('reason', { required: 'Reason for leave is required' })}
-          rows={3}
-          aria-invalid={errors.reason ? 'true' : 'false'}
-          aria-describedby={errors.reason ? 'leave-reason-error' : undefined}
-          className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none ${errors.reason ? 'border-danger-500' : ''}`}
-          placeholder="Provide detailed justification"
-        />
-        {errors.reason && (
-          <p id="leave-reason-error" className="form-error">{errors.reason.message}</p>
-        )}
-      </div>
-
-      <div className="flex items-center">
-        <input id="leave-during-exam" {...register('is_during_exam')} type="checkbox" className="mr-2" />
-        <label htmlFor="leave-during-exam" className="text-sm">Leave overlaps with exam duty or academic event</label>
-      </div>
-
-      <div>
-        <label htmlFor="leave-remarks" className="block text-sm font-medium mb-1">Additional Remarks</label>
-        <textarea
-          id="leave-remarks"
-          {...register('remarks')}
-          rows={2}
+        <FormSelect
+          id="leave-category"
+          {...register('leave_category')}
+          label="Leave Category"
+          labelClassName="block text-sm font-medium mb-1"
           className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
-          placeholder="Optional notes"
+        >
+          <option value="FULL_DAY">Full Day</option>
+          <option value="HALF_DAY">Half Day</option>
+          <option value="HOURLY">Hourly</option>
+        </FormSelect>
+
+        <FormField
+          id="leave-start-date"
+          {...register('start_date', { required: 'Start date is required' })}
+          label="Start Date *"
+          type="date"
+          min={new Date().toISOString().split('T')[0]}
+          aria-invalid={errors.start_date ? 'true' : 'false'}
+          error={errors.start_date?.message}
+          labelClassName="block text-sm font-medium mb-1"
+          className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none ${errors.start_date ? 'border-danger-500' : ''}`}
+        />
+
+        <FormField
+          id="leave-end-date"
+          {...register('end_date', {
+            required: 'End date is required',
+            validate: (value) =>
+              !startDate || value >= startDate || 'End date cannot be earlier than start date',
+          })}
+          label="End Date *"
+          type="date"
+          min={startDate || new Date().toISOString().split('T')[0]}
+          aria-invalid={errors.end_date ? 'true' : 'false'}
+          error={errors.end_date?.message}
+          labelClassName="block text-sm font-medium mb-1"
+          className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none ${errors.end_date ? 'border-danger-500' : ''}`}
+        />
+
+        <FormField
+          id="leave-total-days"
+          {...register('total_days')}
+          label="Total Days *"
+          type="number"
+          step="0.5"
+          labelClassName="block text-sm font-medium mb-1"
+          className="w-full px-4 py-2 border rounded-lg bg-gray-50"
+          readOnly
+        />
+
+        <FormField
+          id="leave-contact"
+          {...register('contact_during_leave')}
+          label="Contact During Leave"
+          type="text"
+          placeholder="Phone/Email"
+          labelClassName="block text-sm font-medium mb-1"
+          className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
         />
       </div>
+
+      <FormTextarea
+        id="leave-reason"
+        {...register('reason', { required: 'Reason for leave is required' })}
+        label="Reason for Leave *"
+        rows={3}
+        aria-invalid={errors.reason ? 'true' : 'false'}
+        error={errors.reason?.message}
+        labelClassName="block text-sm font-medium mb-1"
+        className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none ${errors.reason ? 'border-danger-500' : ''}`}
+        placeholder="Provide detailed justification"
+      />
+
+      <FormCheckbox
+        id="leave-during-exam"
+        {...register('is_during_exam')}
+        label="Leave overlaps with exam duty or academic event"
+        containerClassName="flex items-center"
+        className="mr-2"
+        labelClassName="text-sm"
+      />
+
+      <FormTextarea
+        id="leave-remarks"
+        {...register('remarks')}
+        label="Additional Remarks"
+        rows={2}
+        labelClassName="block text-sm font-medium mb-1"
+        className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+        placeholder="Optional notes"
+      />
 
       {/* Alternate Faculty Assignment - Teaching Staff Only */}
       {isTeachingFaculty && (
@@ -322,83 +309,118 @@ export default function LeaveApplicationForm({ onSuccess, userProfile }: LeaveFo
           )}
 
           {adjustments.map((adj, index) => (
-            <div key={index} className="bg-gray-50 p-4 rounded-lg mb-4 relative">
+            <fieldset key={index} className="bg-gray-50 p-4 rounded-lg mb-4 relative border-0">
+              <legend className="text-sm font-semibold text-gray-700 float-left w-full mb-3 pr-8">
+                Alternate Faculty Assignment {index + 1}
+              </legend>
               <button
                 type="button"
                 onClick={() => removeAdjustment(index)}
-                aria-label={`Remove adjustment ${index + 1}`}
+                aria-label={`Remove Alternate Faculty Assignment ${index + 1}`}
                 className="absolute top-2 right-2 text-red-600 hover:text-red-800 font-bold"
               >
                 ✕
               </button>
-              
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-sm font-medium mb-1">Date *</label>
-                  <input type="date" value={adj.date} onChange={(e) => updateAdjustment(index, 'date', e.target.value)} min={startDate} max={endDate} className="w-full px-3 py-2 border rounded-lg" required />
-                </div>
 
-                <div>
-                  <label className="block text-sm font-medium mb-1">Period/Time *</label>
-                  <input type="text" value={adj.period} onChange={(e) => updateAdjustment(index, 'period', e.target.value)} placeholder="e.g., 10:00-11:00" className="w-full px-3 py-2 border rounded-lg" required />
-                </div>
+              <div className="clear-both grid grid-cols-1 md:grid-cols-3 gap-4">
+                <FormField
+                  label="Date *"
+                  type="date"
+                  value={adj.date}
+                  onChange={(e) => updateAdjustment(index, 'date', e.target.value)}
+                  min={startDate}
+                  max={endDate}
+                  labelClassName="block text-sm font-medium mb-1"
+                  className="w-full px-3 py-2 border rounded-lg"
+                  required
+                />
 
-                <div>
-                  <label className="block text-sm font-medium mb-1">Subject Code *</label>
-                  <input type="text" value={adj.subject} onChange={(e) => updateAdjustment(index, 'subject', e.target.value)} placeholder="e.g., CS-301" className="w-full px-3 py-2 border rounded-lg" required />
-                </div>
+                <FormField
+                  label="Period/Time *"
+                  type="text"
+                  value={adj.period}
+                  onChange={(e) => updateAdjustment(index, 'period', e.target.value)}
+                  placeholder="e.g., 10:00-11:00"
+                  labelClassName="block text-sm font-medium mb-1"
+                  className="w-full px-3 py-2 border rounded-lg"
+                  required
+                />
 
-                <div>
-                  <label className="block text-sm font-medium mb-1">Class/Section *</label>
-                  <input type="text" value={adj.class_section} onChange={(e) => updateAdjustment(index, 'class_section', e.target.value)} placeholder="e.g., CSE - III Year A" className="w-full px-3 py-2 border rounded-lg" required />
-                </div>
+                <FormField
+                  label="Subject Code *"
+                  type="text"
+                  value={adj.subject}
+                  onChange={(e) => updateAdjustment(index, 'subject', e.target.value)}
+                  placeholder="e.g., CS-301"
+                  labelClassName="block text-sm font-medium mb-1"
+                  className="w-full px-3 py-2 border rounded-lg"
+                  required
+                />
 
-                <div>
-                  <label className="block text-sm font-medium mb-1">Room No.</label>
-                  <input type="text" value={adj.room_no} onChange={(e) => updateAdjustment(index, 'room_no', e.target.value)} placeholder="e.g., Lab-201" className="w-full px-3 py-2 border rounded-lg" />
-                </div>
+                <FormField
+                  label="Class/Section *"
+                  type="text"
+                  value={adj.class_section}
+                  onChange={(e) => updateAdjustment(index, 'class_section', e.target.value)}
+                  placeholder="e.g., CSE - III Year A"
+                  labelClassName="block text-sm font-medium mb-1"
+                  className="w-full px-3 py-2 border rounded-lg"
+                  required
+                />
 
-                <div>
-                  <label className="block text-sm font-medium mb-1">Alternate Faculty *</label>
-                  <select value={adj.alternate_faculty_id} onChange={(e) => updateAdjustment(index, 'alternate_faculty_id', e.target.value)} className="w-full px-3 py-2 border rounded-lg" required>
-                    <option value="">Select Faculty</option>
-                    {alternateFaculty.map((f: any) => (
-                      <option key={f.id} value={f.id}>{f.name} ({f.designation})</option>
-                    ))}
-                  </select>
-                </div>
+                <FormField
+                  label="Room No."
+                  type="text"
+                  value={adj.room_no}
+                  onChange={(e) => updateAdjustment(index, 'room_no', e.target.value)}
+                  placeholder="e.g., Lab-201"
+                  labelClassName="block text-sm font-medium mb-1"
+                  className="w-full px-3 py-2 border rounded-lg"
+                />
 
-                <div className="md:col-span-3">
-                  <label className="block text-sm font-medium mb-1">Remarks</label>
-                  <input type="text" value={adj.remarks} onChange={(e) => updateAdjustment(index, 'remarks', e.target.value)} placeholder="Additional notes" className="w-full px-3 py-2 border rounded-lg" />
-                </div>
+                <FormSelect
+                  label="Alternate Faculty *"
+                  value={adj.alternate_faculty_id}
+                  onChange={(e) => updateAdjustment(index, 'alternate_faculty_id', e.target.value)}
+                  labelClassName="block text-sm font-medium mb-1"
+                  className="w-full px-3 py-2 border rounded-lg"
+                  required
+                >
+                  <option value="">Select Faculty</option>
+                  {alternateFaculty.map((f: any) => (
+                    <option key={f.id} value={f.id}>{f.name} ({f.designation})</option>
+                  ))}
+                </FormSelect>
+
+                <FormField
+                  label="Remarks"
+                  type="text"
+                  value={adj.remarks}
+                  onChange={(e) => updateAdjustment(index, 'remarks', e.target.value)}
+                  placeholder="Additional notes"
+                  containerClassName="md:col-span-3"
+                  labelClassName="block text-sm font-medium mb-1"
+                  className="w-full px-3 py-2 border rounded-lg"
+                />
               </div>
-            </div>
+            </fieldset>
           ))}
         </div>
       )}
 
       {/* Acknowledgement */}
-      <div>
-        <div className="flex items-start">
-          <input
-            id="leave-confirm-accuracy"
-            type="checkbox"
-            {...register('confirm_accuracy', {
-              required: 'Please confirm that all information provided is accurate',
-            })}
-            aria-invalid={errors.confirm_accuracy ? 'true' : 'false'}
-            aria-describedby={errors.confirm_accuracy ? 'leave-confirm-accuracy-error' : undefined}
-            className="mt-1 mr-2"
-          />
-          <label htmlFor="leave-confirm-accuracy" className="text-sm">
-            I confirm that all information provided is correct and accurate. *
-          </label>
-        </div>
-        {errors.confirm_accuracy && (
-          <p id="leave-confirm-accuracy-error" className="form-error">{errors.confirm_accuracy.message}</p>
-        )}
-      </div>
+      <FormCheckbox
+        id="leave-confirm-accuracy"
+        {...register('confirm_accuracy', {
+          required: 'Please confirm that all information provided is accurate',
+        })}
+        label="I confirm that all information provided is correct and accurate. *"
+        aria-invalid={errors.confirm_accuracy ? 'true' : 'false'}
+        error={errors.confirm_accuracy?.message}
+        containerClassName="flex items-start"
+        className="mt-1 mr-2"
+        labelClassName="text-sm"
+      />
 
       <button type="submit" disabled={loading} className="w-full bg-blue-600 text-white py-3 rounded-lg hover:bg-blue-700 transition font-medium disabled:bg-gray-400">
         {loading ? 'Submitting...' : 'Submit Leave Application'}
