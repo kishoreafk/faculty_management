@@ -91,12 +91,13 @@ export const getMyTimetables = async (req: AuthRequest, res: Response) => {
 
     sql += ` ORDER BY created_at DESC LIMIT ${Number(pageSize)} OFFSET ${offset}`;
 
-    const [files] = await pool.execute<RowDataPacket[]>(sql, params);
-
-    const [countResult] = await pool.execute<RowDataPacket[]>(
-      `SELECT COUNT(*) as total FROM timetable_files WHERE uploaded_by = ? AND is_active = TRUE`,
-      [facultyId]
-    );
+    const [[files], [countResult]] = await Promise.all([
+      pool.execute<RowDataPacket[]>(sql, [...params]),
+      pool.execute<RowDataPacket[]>(
+        `SELECT COUNT(*) as total FROM timetable_files WHERE uploaded_by = ? AND is_active = TRUE`,
+        [facultyId]
+      )
+    ]);
 
     res.json({ 
       files, 
