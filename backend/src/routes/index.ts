@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { register, login, getProfile, getFacultyTypes } from '../controllers/authController.js';
+import { register, login, changePassword, getProfile, getFacultyTypes } from '../controllers/authController.js';
 import { getLeaveBalance, applyLeave, getLeaveApplications, updateLeaveStatus, getPendingLeaves, getLeaveHistory, getLeaveEligibility, triggerMonthlyAccrual, triggerYearlyAccrual, triggerCarryForward, getAlternateFaculty, confirmAdjustment, getMyAdjustments, getLeaveDetails, deleteLeaveApplication, updateFacultyLeaveBalance, getFacultyLeaveBalance } from '../controllers/leaveController.js';
 import { getFormDefinition, submitForm, getSubmissions } from '../controllers/formController.js';
 import { getPendingFaculty, approveFaculty, rejectFaculty, getAllFaculty } from '../controllers/adminController.js';
@@ -9,7 +9,7 @@ import { createTimetableEntry, getMyTimetable, updateTimetableEntry, deleteTimet
 import { uploadFile, getMyFiles, downloadFile, previewFile, getCategories, adminGetAllFiles, deleteFile } from '../controllers/vaultifyController.js';
 import { uploadTimetable, getMyTimetables, downloadTimetable, previewTimetable, adminGetAllTimetables, assignTimetable, unassignTimetable, getAssignedTimetable, deleteTimetableFile } from '../controllers/timetableFileController.js';
 import { getAdminLogs, getLogById } from '../controllers/adminLogsController.js';
-import { authenticate, authorize } from '../middleware/auth.js';
+import { authenticate, authenticatePasswordChange, authorize } from '../middleware/auth.js';
 import {
   DEFAULT_MAX_UPLOAD_FILE_SIZE,
   createUploadErrorHandler,
@@ -34,6 +34,7 @@ const router = Router();
 // Auth routes
 router.post('/auth/register', register);
 router.post('/auth/login', login);
+router.post('/auth/change-password', authenticatePasswordChange, changePassword);
 router.get('/auth/profile', authenticate, getProfile);
 router.get('/auth/faculty-types', getFacultyTypes);
 
@@ -80,7 +81,7 @@ router.get('/admin/product-requests', authenticate, authorize('ADMIN', 'SUPER_AD
 router.put('/admin/product-requests/:id/review', authenticate, authorize('ADMIN', 'SUPER_ADMIN'), reviewProductRequest);
 
 // Timetable
-router.post('/timetable', authenticate, createTimetableEntry);
+router.post('/timetable', authenticate, authorize('ADMIN', 'SUPER_ADMIN'), createTimetableEntry);
 router.get('/timetable/my', authenticate, getMyTimetable);
 router.put('/timetable/:id', authenticate, authorize('ADMIN', 'SUPER_ADMIN'), updateTimetableEntry);
 router.delete('/timetable/:id', authenticate, authorize('ADMIN', 'SUPER_ADMIN'), deleteTimetableEntry);

@@ -2,12 +2,28 @@ import { Response } from 'express';
 import { pool } from '../config/database.js';
 import { AuthRequest, invalidateAuthStatusCache } from '../middleware/auth.js';
 import bcrypt from 'bcrypt';
+import { parsePagePagination } from '../utils/pagination.js';
 import { buildContainsLikePattern, buildPrefixLikePattern } from '../utils/searchQuery.js';
+
+const USER_LIST_COLUMNS = `
+  f.id, f.employee_id, f.name, f.email, f.role_id, f.faculty_type_id,
+  f.department, f.designation, f.doj, f.gender, f.approved, f.active,
+  f.deleted, f.deleted_at, f.last_login, f.created_at
+`;
+
+const USER_DETAIL_COLUMNS = `
+  f.id, f.employee_id, f.name, f.email, f.role_id, f.faculty_type_id,
+  f.department, f.designation, f.doj, f.gender, f.experience_years,
+  f.qualification, f.profile_image, f.approved, f.active, f.deleted,
+  f.deleted_at, f.created_by_admin, f.force_password_reset, f.last_login,
+  f.created_at, f.assigned_timetable_file_id
+`;
 
 export const getAllUsers = async (req: AuthRequest, res: Response) => {
   try {
     console.log('📥 getAllUsers called with query:', req.query);
-    const { query = '', status = 'active', role = '', page = '1', pageSize = '25', department = '' } = req.query;
+    const { query = '', status = 'active', role = '', department = '' } = req.query;
+    const { page, pageSize, limit, offset } = parsePagePagination(req.query, 25);
 
     let baseWhereClause = 'WHERE 1=1';
     const baseParams: any[] = [];
@@ -27,10 +43,6 @@ export const getAllUsers = async (req: AuthRequest, res: Response) => {
     }
     const prefixPattern = buildPrefixLikePattern(query);
     const nameContainsPattern = buildContainsLikePattern(query);
-
-    const limit = Math.max(1, parseInt(pageSize as string, 10) || 25);
-    const pageNum = Math.max(1, parseInt(page as string, 10) || 1);
-    const offsetInt = (pageNum - 1) * limit;
 
     let countQuery: string;
     let countParams: any[];
@@ -60,7 +72,7 @@ export const getAllUsers = async (req: AuthRequest, res: Response) => {
       countQuery = `SELECT COUNT(*) as total FROM (${matchedIdsSubquery}) matched_users`;
       countParams = unionParams;
 
-      mainQuery = `SELECT f.*, r.name as role_name, ft.name as faculty_type_name,
+      mainQuery = `SELECT ${USER_LIST_COLUMNS}, r.name as role_name, ft.name as faculty_type_name,
         (SELECT COUNT(*) FROM leave_applications la WHERE la.faculty_id = f.id AND la.status = 'PENDING') as pending_leave_count,
         (SELECT COUNT(*) FROM product_requests pr WHERE pr.faculty_id = f.id AND pr.status = 'PENDING') as pending_product_count
        FROM (${matchedIdsSubquery}) matched
@@ -68,13 +80,13 @@ export const getAllUsers = async (req: AuthRequest, res: Response) => {
        JOIN roles r ON f.role_id = r.id
        JOIN faculty_types ft ON f.faculty_type_id = ft.id
        ORDER BY f.approved ASC, f.name
-       LIMIT ${limit} OFFSET ${offsetInt}`;
+       LIMIT ${limit} OFFSET ${offset}`;
       mainParams = unionParams;
     } else {
       countQuery = `SELECT COUNT(*) as total FROM faculty f JOIN roles r ON f.role_id = r.id ${baseWhereClause}`;
       countParams = baseParams;
 
-      mainQuery = `SELECT f.*, r.name as role_name, ft.name as faculty_type_name,
+      mainQuery = `SELECT ${USER_LIST_COLUMNS}, r.name as role_name, ft.name as faculty_type_name,
         (SELECT COUNT(*) FROM leave_applications la WHERE la.faculty_id = f.id AND la.status = 'PENDING') as pending_leave_count,
         (SELECT COUNT(*) FROM product_requests pr WHERE pr.faculty_id = f.id AND pr.status = 'PENDING') as pending_product_count
        FROM faculty f
@@ -82,7 +94,7 @@ export const getAllUsers = async (req: AuthRequest, res: Response) => {
        JOIN faculty_types ft ON f.faculty_type_id = ft.id
        ${baseWhereClause}
        ORDER BY f.approved ASC, f.name
-       LIMIT ${limit} OFFSET ${offsetInt}`;
+       LIMIT ${limit} OFFSET ${offset}`;
       mainParams = baseParams;
     }
 
@@ -101,8 +113,8 @@ export const getAllUsers = async (req: AuthRequest, res: Response) => {
 
     res.json({
       total: countResult[0].total,
-      page: Number(page),
-      pageSize: Number(pageSize),
+      page,
+      pageSize,
       items: rows
     });
   } catch (error: any) {
@@ -116,46 +128,50 @@ export const getUserById = async (req: AuthRequest, res: Response) => {
   try {
     const { id } = req.params;
     console.log('📥 getUserById called for id:', id);
-    
+
     const [users]: any = await pool.execute(
-      `SELECT f.*, r.name as role_name, ft.name as faculty_type_name
+      `SELECT ${USER_DETAIL_COLUMNS}, r.name as role_name, ft.name as faculty_type_name
        FROM faculty f
        JOIN roles r ON f.role_id = r.id
        JOIN faculty_types ft ON f.faculty_type_id = ft.id
        WHERE f.id = ?`,
       [id]
     );
-    
+
     if (users.length === 0) {
       console.log('❌ User not found:', id);
       return res.status(404).json({ error: 'User not found' });
     }
-    
     const [
       [balances],
       [pendingLeave],
       [pendingProducts]
     ] = await Promise.all([
       pool.execute(
-        `SELECT lb.*, lt.name, lt.code FROM leave_balances lb
+        `SELECT lb.id, lb.faculty_id, lb.leave_type_id, lb.year, lb.balance, lb.reserved, lb.last_updated,
+                lt.name, lt.code
+         FROM leave_balances lb
          JOIN leave_types lt ON lb.leave_type_id = lt.id
          WHERE lb.faculty_id = ? AND lb.year = YEAR(CURDATE())`,
         [id]
       ),
       pool.execute(
-        `SELECT la.*, lt.name as leave_type FROM leave_applications la
+        `SELECT la.id, la.faculty_id, la.leave_type_id, la.start_date, la.end_date, la.total_days,
+                la.leave_category, la.reason, la.status, la.created_at, lt.name as leave_type
+         FROM leave_applications la
          JOIN leave_types lt ON la.leave_type_id = lt.id
          WHERE la.faculty_id = ? AND la.status = 'PENDING'`,
         [id]
       ),
       pool.execute(
-        `SELECT * FROM product_requests WHERE faculty_id = ? AND status = 'PENDING'`,
+        `SELECT id, faculty_id, item_name, quantity, reason, status, created_at
+         FROM product_requests
+         WHERE faculty_id = ? AND status = 'PENDING'`,
         [id]
       )
     ]);
-    
     console.log('✅ User data fetched successfully');
-    
+
     res.json({
       ...users[0],
       leave_balances: balances,
@@ -220,7 +236,10 @@ export const updateUser = async (req: AuthRequest, res: Response) => {
     
     await connection.beginTransaction();
     
-    const [oldData]: any = await connection.execute('SELECT * FROM faculty WHERE id = ?', [id]);
+    const [oldData]: any = await connection.execute(
+      'SELECT id, role_id, department, designation FROM faculty WHERE id = ?',
+      [id]
+    );
     
     if (oldData.length === 0) {
       await connection.rollback();
@@ -476,21 +495,21 @@ export const bulkDelete = async (req: AuthRequest, res: Response) => {
 
 export const getPendingLeave = async (req: AuthRequest, res: Response) => {
   try {
-    const { department = '', page = '1', pageSize = '25' } = req.query;
-    
+    const { department = '' } = req.query;
+    const { limit, offset } = parsePagePagination(req.query, 25);
+
     let whereClause = "WHERE la.status = 'PENDING'";
     const params: any[] = [];
-    
+
     if (department) {
       whereClause += ' AND f.department = ?';
       params.push(department);
     }
-    
-    const limit = parseInt(pageSize as string, 10);
-    const offset = (parseInt(page as string, 10) - 1) * limit;
-    
+
     const [rows] = await pool.execute(
-      `SELECT la.*, f.name as faculty_name, f.department, f.email, lt.name as leave_type, lt.code
+      `SELECT la.id, la.faculty_id, la.leave_type_id, la.start_date, la.end_date, la.total_days,
+              la.leave_category, la.reason, la.status, la.created_at,
+              f.name as faculty_name, f.department, f.email, lt.name as leave_type, lt.code
        FROM leave_applications la
        JOIN faculty f ON la.faculty_id = f.id
        JOIN leave_types lt ON la.leave_type_id = lt.id
@@ -499,7 +518,7 @@ export const getPendingLeave = async (req: AuthRequest, res: Response) => {
        LIMIT ${limit} OFFSET ${offset}`,
       params
     );
-    
+
     res.json(rows);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
@@ -508,21 +527,20 @@ export const getPendingLeave = async (req: AuthRequest, res: Response) => {
 
 export const getPendingProducts = async (req: AuthRequest, res: Response) => {
   try {
-    const { department = '', page = '1', pageSize = '25' } = req.query;
-    
+    const { department = '' } = req.query;
+    const { limit, offset } = parsePagePagination(req.query, 25);
+
     let whereClause = "WHERE pr.status = 'PENDING'";
     const params: any[] = [];
-    
+
     if (department) {
       whereClause += ' AND f.department = ?';
       params.push(department);
     }
-    
-    const limit = parseInt(pageSize as string, 10);
-    const offset = (parseInt(page as string, 10) - 1) * limit;
-    
+
     const [rows] = await pool.execute(
-      `SELECT pr.*, f.name as faculty_name, f.department, f.email
+      `SELECT pr.id, pr.faculty_id, pr.item_name, pr.quantity, pr.reason, pr.status, pr.created_at,
+              f.name as faculty_name, f.department, f.email
        FROM product_requests pr
        JOIN faculty f ON pr.faculty_id = f.id
        ${whereClause}
@@ -530,7 +548,7 @@ export const getPendingProducts = async (req: AuthRequest, res: Response) => {
        LIMIT ${limit} OFFSET ${offset}`,
       params
     );
-    
+
     res.json(rows);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
