@@ -2,9 +2,19 @@ import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { motion } from 'framer-motion';
 import api from '../utils/api';
+import StatusBanner from '../components/StatusBanner';
+
+interface LoginFormValues {
+  email: string;
+  password: string;
+}
 
 export default function Login() {
-  const { register, handleSubmit } = useForm();
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<LoginFormValues>({ shouldFocusError: false });
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -15,7 +25,7 @@ export default function Login() {
     }
   }, []);
 
-  const onSubmit = async (data: any) => {
+  const onSubmit = async (data: LoginFormValues) => {
     setError('');
     try {
       const res = await api.post('/auth/login', data);
@@ -27,6 +37,10 @@ export default function Login() {
       const errorMsg = err.response?.data?.error || 'Login failed';
       setError(errorMsg);
     }
+  };
+
+  const onInvalid = () => {
+    setError('Please fix the highlighted errors before signing in.');
   };
 
   return (
@@ -71,40 +85,49 @@ export default function Login() {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.4 }}
-          onSubmit={handleSubmit(onSubmit)}
+          onSubmit={handleSubmit(onSubmit, onInvalid)}
+          noValidate
           className="space-y-6"
         >
           <div>
-            <label className="form-label">Email Address</label>
+            <label htmlFor="login-email" className="form-label">Email Address</label>
             <input
-              {...register('email')}
+              id="login-email"
+              {...register('email', {
+                required: 'Email address is required',
+                pattern: {
+                  value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
+                  message: 'Please enter a valid email address',
+                },
+              })}
               type="email"
-              className="form-input"
+              aria-invalid={errors.email ? 'true' : 'false'}
+              aria-describedby={errors.email ? 'login-email-error' : undefined}
+              className={`form-input ${errors.email ? 'border-danger-500' : ''}`}
               placeholder="your.email@university.edu"
-              required
             />
+            {errors.email && (
+              <p id="login-email-error" className="form-error">{errors.email.message}</p>
+            )}
           </div>
 
           <div>
-            <label className="form-label">Password</label>
+            <label htmlFor="login-password" className="form-label">Password</label>
             <input
-              {...register('password')}
+              id="login-password"
+              {...register('password', { required: 'Password is required' })}
               type="password"
-              className="form-input"
+              aria-invalid={errors.password ? 'true' : 'false'}
+              aria-describedby={errors.password ? 'login-password-error' : undefined}
+              className={`form-input ${errors.password ? 'border-danger-500' : ''}`}
               placeholder="Enter your password"
-              required
             />
+            {errors.password && (
+              <p id="login-password-error" className="form-error">{errors.password.message}</p>
+            )}
           </div>
 
-          {error && (
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="bg-danger-50 border border-danger-200 text-danger-700 px-4 py-3 rounded-lg text-sm"
-            >
-              {error}
-            </motion.div>
-          )}
+          <StatusBanner variant="error" message={error} />
 
           <motion.button
             whileHover={{ scale: 1.02 }}

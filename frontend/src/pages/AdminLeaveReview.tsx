@@ -3,9 +3,11 @@ import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import api from '../utils/api';
 import { formatDateTime } from '../utils/dateFormat';
+import { useToast } from '../components/ToastProvider';
 
 export default function AdminLeaveReview() {
   const navigate = useNavigate();
+  const toast = useToast();
   const [pendingLeaves, setPendingLeaves] = useState<any[]>([]);
   const [selectedLeave, setSelectedLeave] = useState<any>(null);
   const [loading, setLoading] = useState(false);
@@ -55,11 +57,9 @@ export default function AdminLeaveReview() {
 
   const submitReview = async () => {
     if (!reasonText.trim()) {
-      alert('Please provide a reason');
+      toast.error('Please provide a reason');
       return;
     }
-
-
 
     try {
       setLoading(true);
@@ -67,7 +67,7 @@ export default function AdminLeaveReview() {
         status: reviewAction,
         reason: reasonText
       });
-      alert(`Leave ${reviewAction?.toLowerCase()} successfully`);
+      toast.success(`Leave ${reviewAction?.toLowerCase()} successfully`);
       
       const res = await api.get(`/leave/${selectedLeave.id}`);
       setSelectedLeave(res.data);
@@ -76,7 +76,7 @@ export default function AdminLeaveReview() {
       setReasonText('');
       window.dispatchEvent(new Event('notificationUpdate'));
     } catch (err: any) {
-      alert(err.response?.data?.error || 'Failed to update leave status');
+      toast.error(err.response?.data?.error || 'Failed to update leave status');
     } finally {
       setLoading(false);
     }

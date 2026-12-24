@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import api from '../utils/api';
 import { formatDateTime } from '../utils/dateFormat';
+import LoadingIndicator from '../components/LoadingIndicator';
+import { useToast } from '../components/ToastProvider';
 
 interface VaultFile {
   id: number;
@@ -21,6 +23,7 @@ interface Category {
 }
 
 export default function Vaultify() {
+  const toast = useToast();
   const [files, setFiles] = useState<VaultFile[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(false);
@@ -45,7 +48,7 @@ export default function Vaultify() {
       const res = await api.get('/vaultify/my');
       setFiles(res.data.files);
     } catch (error: any) {
-      alert(error.response?.data?.error || 'Failed to fetch files');
+      toast.error(error.response?.data?.error || 'Failed to fetch files');
     } finally {
       setLoading(false);
     }
@@ -63,7 +66,7 @@ export default function Vaultify() {
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.file) {
-      alert('Please select a file');
+      toast.error('Please select a file');
       return;
     }
 
@@ -79,12 +82,12 @@ export default function Vaultify() {
       await api.post('/vaultify/upload', data, {
         headers: { 'Content-Type': 'multipart/form-data' }
       });
-      alert('File uploaded successfully');
+      toast.success('File uploaded successfully');
       setShowUpload(false);
       setFormData({ title: '', description: '', category_id: '', visibility: 'PRIVATE', file: null });
       fetchFiles();
     } catch (error: any) {
-      alert(error.response?.data?.error || 'Upload failed');
+      toast.error(error.response?.data?.error || 'Upload failed');
     } finally {
       setUploading(false);
     }
@@ -104,7 +107,7 @@ export default function Vaultify() {
       const url = URL.createObjectURL(blob);
       window.open(url, '_blank');
     } catch (error) {
-      alert('Failed to preview file');
+      toast.error('Failed to preview file');
     }
   };
 
@@ -112,10 +115,10 @@ export default function Vaultify() {
     if (!confirm(`Delete "${title}"?`)) return;
     try {
       await api.delete(`/vaultify/files/${id}`);
-      alert('File deleted successfully');
+      toast.success('File deleted successfully');
       fetchFiles();
     } catch (error: any) {
-      alert(error.response?.data?.error || 'Failed to delete file');
+      toast.error(error.response?.data?.error || 'Failed to delete file');
     }
   };
 
@@ -204,7 +207,7 @@ export default function Vaultify() {
             <h2 className="text-xl font-semibold">My Documents</h2>
           </div>
           {loading ? (
-            <div className="p-8 text-center">Loading...</div>
+            <LoadingIndicator />
           ) : files.length === 0 ? (
             <div className="p-8 text-center text-gray-500">No documents uploaded yet</div>
           ) : (

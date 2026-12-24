@@ -4,9 +4,11 @@ import { useNavigate } from 'react-router-dom';
 import { CheckCircle, XCircle } from 'lucide-react';
 import api from '../utils/api';
 import { formatDate, formatDateTime } from '../utils/dateFormat';
+import { useToast } from '../components/ToastProvider';
 
 export default function AdminProductReview() {
   const navigate = useNavigate();
+  const toast = useToast();
   const [requests, setRequests] = useState([]);
   const [selectedRequest, setSelectedRequest] = useState<any>(null);
   const [reason, setReason] = useState('');
@@ -32,16 +34,14 @@ export default function AdminProductReview() {
 
   const submitReview = async () => {
     if (!reason.trim()) {
-      alert('Please provide a reason');
+      toast.error('Please provide a reason');
       return;
     }
 
-
-    
     setLoading(true);
     try {
       await api.put(`/admin/product-requests/${selectedRequest.id}/review`, { action: reviewAction, reason });
-      alert(`Request ${reviewAction?.toLowerCase()}`);
+      toast.success(`Request ${reviewAction?.toLowerCase()}`);
       
       const res = await api.get(`/product-requests/${selectedRequest.id}`);
       setSelectedRequest(res.data);
@@ -50,7 +50,7 @@ export default function AdminProductReview() {
       setReason('');
       window.dispatchEvent(new Event('notificationUpdate'));
     } catch (err: any) {
-      alert(err.response?.data?.error || 'Review failed');
+      toast.error(err.response?.data?.error || 'Review failed');
     }
     setLoading(false);
   };

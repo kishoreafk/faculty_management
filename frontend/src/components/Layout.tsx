@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Calendar, Package, FileText, LogOut, Menu, LayoutDashboard, Users, ClipboardList, FolderLock, Clock, Settings, User, Bell, ChevronDown, UserPlus } from 'lucide-react';
@@ -9,13 +9,30 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<any>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notificationCount, setNotificationCount] = useState(0);
+  const [notificationAnnouncement, setNotificationAnnouncement] = useState('');
   const [notifications, setNotifications] = useState<any[]>([]);
   const [notificationOpen, setNotificationOpen] = useState(false);
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
+  const prevNotificationCountRef = useRef<number | null>(null);
   const profileDropdownRef = useRef<HTMLDivElement>(null);
   const notificationRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
   const navigate = useNavigate();
+
+  const updateNotificationCount = useCallback((nextCount: number) => {
+    setNotificationCount(nextCount);
+    if (
+      prevNotificationCountRef.current !== null &&
+      prevNotificationCountRef.current !== nextCount
+    ) {
+      setNotificationAnnouncement(
+        nextCount === 0
+          ? 'No unread notifications'
+          : `${nextCount} unread ${nextCount === 1 ? 'notification' : 'notifications'}`
+      );
+    }
+    prevNotificationCountRef.current = nextCount;
+  }, []);
 
   useEffect(() => {
     // Set initial sidebar state based on screen size
@@ -39,7 +56,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const fetchNotifications = () => {
-      api.get('/dashboard/notifications').then((res) => setNotificationCount(res.data.total));
+      api.get('/dashboard/notifications').then((res) => updateNotificationCount(res.data.total));
       api.get('/dashboard/notifications/list').then((res) => setNotifications(res.data.notifications || []));
     };
     
@@ -66,15 +83,15 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('focus', fetchNotifications);
     };
-  }, []);
+  }, [updateNotificationCount]);
 
   useEffect(() => {
     const fetchNotifications = () => {
-      api.get('/dashboard/notifications').then((res) => setNotificationCount(res.data.total));
+      api.get('/dashboard/notifications').then((res) => updateNotificationCount(res.data.total));
       api.get('/dashboard/notifications/list').then((res) => setNotifications(res.data.notifications || []));
     };
     fetchNotifications();
-  }, [location.pathname]);
+  }, [location.pathname, updateNotificationCount]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -266,14 +283,26 @@ export default function Layout({ children }: { children: React.ReactNode }) {
               <button
                 onClick={() => setNotificationOpen(!notificationOpen)}
                 className="btn btn-ghost p-2 relative"
+                aria-label={
+                  notificationCount > 0
+                    ? `Notifications (${notificationCount} unread)`
+                    : 'Notifications'
+                }
+                aria-expanded={notificationOpen}
               >
-                <Bell className="w-5 h-5 text-secondary-600" />
+                <Bell className="w-5 h-5 text-secondary-600" aria-hidden="true" />
                 {notificationCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[20px] h-5 bg-danger-500 text-white text-xs font-semibold rounded-full flex items-center justify-center px-1.5">
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-1 -right-1 min-w-[20px] h-5 bg-danger-500 text-white text-xs font-semibold rounded-full flex items-center justify-center px-1.5"
+                  >
                     {notificationCount > 99 ? '99+' : notificationCount}
                   </span>
                 )}
               </button>
+              <span className="sr-only" aria-live="polite" aria-atomic="true">
+                {notificationAnnouncement}
+              </span>
               
               <AnimatePresence>
                 {notificationOpen && (

@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import api from '../utils/api';
+import LoadingIndicator from '../components/LoadingIndicator';
+import { useToast } from '../components/ToastProvider';
 
 interface Faculty {
   id: number;
@@ -20,6 +22,7 @@ interface LeaveBalance {
 }
 
 export default function AdminLeaveBalance() {
+  const toast = useToast();
   const [faculties, setFaculties] = useState<Faculty[]>([]);
   const [selectedFaculty, setSelectedFaculty] = useState<number | null>(null);
   const [balances, setBalances] = useState<LeaveBalance[]>([]);
@@ -67,7 +70,7 @@ export default function AdminLeaveBalance() {
 
   const handleUpdate = async (leaveTypeId: number) => {
     if (!reason || reason.trim().length < 10) {
-      alert('Reason must be at least 10 characters');
+      toast.error('Reason must be at least 10 characters');
       return;
     }
 
@@ -78,11 +81,11 @@ export default function AdminLeaveBalance() {
         new_balance: parseFloat(newBalance),
         reason: reason.trim()
       });
-      alert('Leave balance updated successfully');
+      toast.success('Leave balance updated successfully');
       setEditMode(null);
       if (selectedFaculty) fetchBalances(selectedFaculty);
     } catch (error: any) {
-      alert(error.response?.data?.error || 'Failed to update balance');
+      toast.error(error.response?.data?.error || 'Failed to update balance');
     }
   };
 
@@ -139,7 +142,7 @@ export default function AdminLeaveBalance() {
           </div>
         )}
 
-        {loading && <p className="text-center text-gray-600">Loading balances...</p>}
+        {loading && <LoadingIndicator message="Loading balances..." className="py-6" />}
 
         {!loading && balances.length > 0 && (
           <div className="bg-white rounded-lg shadow-lg overflow-hidden">

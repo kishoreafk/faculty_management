@@ -1,9 +1,11 @@
 import { useState, useEffect } from 'react';
 import api from '../utils/api';
 import { useNavigate } from 'react-router-dom';
+import { useToast } from '../components/ToastProvider';
 
 export default function AdminCreateUser() {
   const navigate = useNavigate();
+  const toast = useToast();
   const [facultyTypes, setFacultyTypes] = useState<any[]>([]);
   const [formData, setFormData] = useState({
     employee_id: '',
@@ -34,10 +36,10 @@ export default function AdminCreateUser() {
     e.preventDefault();
     try {
       await api.post('/admin/users', formData);
-      alert('User created successfully');
+      toast.success('User created successfully');
       navigate('/admin/users');
     } catch (error: any) {
-      alert(error.response?.data?.error || 'Failed to create user');
+      toast.error(error.response?.data?.error || 'Failed to create user');
     }
   };
 

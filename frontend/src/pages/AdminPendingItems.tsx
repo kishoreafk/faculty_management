@@ -2,8 +2,11 @@ import { useState, useEffect } from 'react';
 import { Package, FileText } from 'lucide-react';
 import api from '../utils/api';
 import { formatDateTime } from '../utils/dateFormat';
+import LoadingIndicator from '../components/LoadingIndicator';
+import { useToast } from '../components/ToastProvider';
 
 export default function AdminPendingItems() {
+  const toast = useToast();
   const [tab, setTab] = useState<'leave' | 'product'>('leave');
   const [leaveApps, setLeaveApps] = useState<any[]>([]);
   const [productReqs, setProductReqs] = useState<any[]>([]);
@@ -41,36 +44,36 @@ export default function AdminPendingItems() {
   const handleLeaveReview = async (id: number, action: 'APPROVED' | 'REJECTED') => {
     const reason = prompt(`Reason for ${action.toLowerCase()}:`);
     if (!reason || reason.trim() === '') {
-      alert('Reason is required');
+      toast.error('Reason is required');
       return;
     }
 
     try {
       await api.put(`/admin/leave/${id}/review`, { action, reason: reason.trim() });
-      alert(`Leave ${action.toLowerCase()} successfully`);
+      toast.success(`Leave ${action.toLowerCase()} successfully`);
       await fetchLeave();
       // Trigger notification refresh by dispatching custom event
       window.dispatchEvent(new Event('notificationUpdate'));
     } catch (error) {
-      alert('Failed to review leave');
+      toast.error('Failed to review leave');
     }
   };
 
   const handleProductReview = async (id: number, action: 'APPROVED' | 'REJECTED') => {
     const reason = prompt(`Reason for ${action.toLowerCase()}:`);
     if (!reason || reason.trim() === '') {
-      alert('Reason is required');
+      toast.error('Reason is required');
       return;
     }
 
     try {
       await api.put(`/admin/product/${id}/review`, { action, reason: reason.trim() });
-      alert(`Product request ${action.toLowerCase()} successfully`);
+      toast.success(`Product request ${action.toLowerCase()} successfully`);
       await fetchProducts();
       // Trigger notification refresh by dispatching custom event
       window.dispatchEvent(new Event('notificationUpdate'));
     } catch (error) {
-      alert('Failed to review product request');
+      toast.error('Failed to review product request');
     }
   };
 
@@ -103,7 +106,7 @@ export default function AdminPendingItems() {
       </div>
 
       {loading ? (
-        <div className="text-center py-8">Loading...</div>
+        <LoadingIndicator className="py-8" />
       ) : (
         <>
           {tab === 'product' && (

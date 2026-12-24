@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import api from '../utils/api';
 import Layout from '../components/Layout';
+import LoadingIndicator from '../components/LoadingIndicator';
+import { useToast } from '../components/ToastProvider';
 
 interface TimetableFile {
   id: number;
@@ -23,6 +25,7 @@ interface Faculty {
 }
 
 export default function AdminTimetableAssignment() {
+  const toast = useToast();
   const [files, setFiles] = useState<TimetableFile[]>([]);
   const [faculty, setFaculty] = useState<Faculty[]>([]);
   const [loading, setLoading] = useState(false);
@@ -40,7 +43,7 @@ export default function AdminTimetableAssignment() {
       const res = await api.get('/admin/timetables');
       setFiles(res.data.files);
     } catch (error: any) {
-      alert(error.response?.data?.error || 'Failed to fetch files');
+      toast.error(error.response?.data?.error || 'Failed to fetch files');
     } finally {
       setLoading(false);
     }
@@ -60,11 +63,11 @@ export default function AdminTimetableAssignment() {
 
     try {
       await api.post('/admin/timetables/assign', { fileId, facultyId });
-      alert('Timetable assigned successfully');
+      toast.success('Timetable assigned successfully');
       fetchFiles();
       fetchFaculty();
     } catch (error: any) {
-      alert(error.response?.data?.error || 'Assignment failed');
+      toast.error(error.response?.data?.error || 'Assignment failed');
     }
   };
 
@@ -73,11 +76,11 @@ export default function AdminTimetableAssignment() {
 
     try {
       await api.post('/admin/timetables/unassign', { facultyId });
-      alert('Timetable unassigned successfully');
+      toast.success('Timetable unassigned successfully');
       fetchFiles();
       fetchFaculty();
     } catch (error: any) {
-      alert(error.response?.data?.error || 'Unassignment failed');
+      toast.error(error.response?.data?.error || 'Unassignment failed');
     }
   };
 
@@ -171,7 +174,7 @@ export default function AdminTimetableAssignment() {
             </div>
           </div>
           {loading ? (
-            <div className="p-8 text-center">Loading...</div>
+            <LoadingIndicator />
           ) : filteredFiles.length === 0 ? (
             <div className="p-8 text-center text-gray-500">No timetable files found</div>
           ) : (

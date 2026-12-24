@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { CheckCircle, XCircle } from 'lucide-react';
 import api from '../utils/api';
+import { useToast } from '../components/ToastProvider';
 
 export default function AdminApprovals() {
+  const toast = useToast();
   const [pending, setPending] = useState([]);
   const [loading, setLoading] = useState(false);
   const [selectedRole, setSelectedRole] = useState<{[key: number]: string}>({});
@@ -29,30 +31,30 @@ export default function AdminApprovals() {
     setLoading(true);
     try {
       await api.put(`/admin/faculty/${id}/approve`, { role });
-      alert('Faculty approved successfully!');
+      toast.success('Faculty approved successfully!');
       await loadPending();
       window.dispatchEvent(new Event('notificationUpdate'));
     } catch (err: any) {
-      alert(err.response?.data?.error || 'Approval failed');
+      toast.error(err.response?.data?.error || 'Approval failed');
     }
     setLoading(false);
   };
 
   const handleReject = async (id: number) => {
     if (!rejectReason.trim()) {
-      alert('Please provide a reason for rejection');
+      toast.error('Please provide a reason for rejection');
       return;
     }
     setLoading(true);
     try {
       await api.put(`/admin/faculty/${id}/reject`, { reason: rejectReason });
-      alert('Faculty registration rejected');
+      toast.success('Faculty registration rejected');
       setShowRejectModal(null);
       setRejectReason('');
       await loadPending();
       window.dispatchEvent(new Event('notificationUpdate'));
     } catch (err: any) {
-      alert(err.response?.data?.error || 'Rejection failed');
+      toast.error(err.response?.data?.error || 'Rejection failed');
     }
     setLoading(false);
   };
