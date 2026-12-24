@@ -289,7 +289,7 @@ describe('adminLogsController, vaultifyController, timetableFileController paral
     const items = [{ id: 101, action_type: 'CREATE_USER', admin_name: 'Root' }];
     const tracker = stubPoolExecute((sql) => {
       if (sql.includes('COUNT(*) as total')) return [[{ total: 99 }], []];
-      if (sql.includes('SELECT al.*')) return [items, []];
+      if (sql.includes('FROM admin_logs al')) return [items, []];
       throw new Error(`Unexpected SQL: ${sql}`);
     });
 

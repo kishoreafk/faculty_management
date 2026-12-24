@@ -5,6 +5,20 @@ import { SAFE_FACULTY_COLUMNS } from '../utils/facultyColumns.js';
 
 export const getPendingFaculty = async (req: AuthRequest, res: Response) => {
   try {
+    const { limit, offset } = parseLimitOffsetPagination(req.query, 50);
+    const statuses = parseStatusFilter(req.query.status, ['PENDING', 'APPROVED', 'INACTIVE']);
+
+    let whereClause = 'WHERE f.approved = FALSE AND f.active = TRUE';
+    if (statuses.length === 1 && statuses[0] === 'APPROVED') {
+      whereClause = 'WHERE f.approved = TRUE AND f.active = TRUE';
+    } else if (statuses.length === 1 && statuses[0] === 'INACTIVE') {
+      whereClause = 'WHERE f.active = FALSE';
+    }
+
+    const [[{ total }]]: any = await pool.execute(
+      `SELECT COUNT(*) as total FROM faculty f ${whereClause}`
+    );
+
     const [rows] = await pool.execute(
       `SELECT ${SAFE_FACULTY_COLUMNS}, ft.name as faculty_type_name 
        FROM faculty f 
@@ -12,6 +26,8 @@ export const getPendingFaculty = async (req: AuthRequest, res: Response) => {
        WHERE f.approved = FALSE AND f.active = TRUE 
        ORDER BY f.created_at ASC`
     );
+
+    res.setHeader('X-Total-Count', String(total));
     res.json(rows);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
@@ -84,6 +100,24 @@ export const rejectFaculty = async (req: AuthRequest, res: Response) => {
 
 export const getAllFaculty = async (req: AuthRequest, res: Response) => {
   try {
+    const { limit, offset } = parseLimitOffsetPagination(req.query, 100);
+    const statuses = parseStatusFilter(req.query.status, ['PENDING', 'APPROVED', 'ACTIVE', 'INACTIVE']);
+
+    let whereClause = 'WHERE f.active = TRUE';
+    if (statuses.length === 1) {
+      if (statuses[0] === 'PENDING') {
+        whereClause = 'WHERE f.approved = FALSE AND f.active = TRUE';
+      } else if (statuses[0] === 'APPROVED') {
+        whereClause = 'WHERE f.approved = TRUE AND f.active = TRUE';
+      } else if (statuses[0] === 'INACTIVE') {
+        whereClause = 'WHERE f.active = FALSE';
+      }
+    }
+
+    const [[{ total }]]: any = await pool.execute(
+      `SELECT COUNT(*) as total FROM faculty f ${whereClause}`
+    );
+
     const [rows] = await pool.execute(
       `SELECT ${SAFE_FACULTY_COLUMNS}, ft.name as faculty_type_name, r.name as role_name 
        FROM faculty f 
@@ -92,6 +126,8 @@ export const getAllFaculty = async (req: AuthRequest, res: Response) => {
        WHERE f.active = TRUE 
        ORDER BY f.name`
     );
+
+    res.setHeader('X-Total-Count', String(total));
     res.json(rows);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
@@ -100,7 +136,9 @@ export const getAllFaculty = async (req: AuthRequest, res: Response) => {
 
 export const getFacultyTypes = async (req: AuthRequest, res: Response) => {
   try {
-    const [rows] = await pool.execute(`SELECT * FROM faculty_types WHERE active = TRUE`);
+    const [rows] = await pool.execute(
+      `SELECT id, name, category, description, active, created_at FROM faculty_types WHERE active = TRUE`
+    );
     res.json(rows);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
