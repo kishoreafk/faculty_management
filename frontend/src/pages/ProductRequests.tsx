@@ -4,10 +4,11 @@ import { motion } from 'framer-motion';
 import { Package, Plus } from 'lucide-react';
 import api from '../utils/api';
 import { formatDate, formatDateTime } from '../utils/dateFormat';
-import Modal from '../components/Modal';
+import { useToast } from '../components/ToastProvider';
 import { FormField, FormTextarea } from '../components/form';
 
 export default function ProductRequests() {
+  const toast = useToast();
   const [requests, setRequests] = useState([]);
   const [showForm, setShowForm] = useState(false);
   const [selectedRequest, setSelectedRequest] = useState<any>(null);
@@ -25,12 +26,12 @@ export default function ProductRequests() {
   const onSubmit = async (data: any) => {
     try {
       await api.post('/product-requests', data);
-      alert('Request submitted successfully');
+      toast.success('Request submitted successfully');
       reset();
       setShowForm(false);
       loadRequests();
     } catch (err: any) {
-      alert(err.response?.data?.error || 'Failed to submit request');
+      toast.error(err.response?.data?.error || 'Failed to submit request');
     }
   };
 
@@ -48,10 +49,10 @@ export default function ProductRequests() {
     
     try {
       await api.delete(`/product-requests/${id}`);
-      alert('Request deleted successfully');
+      toast.success('Request deleted successfully');
       loadRequests();
     } catch (err: any) {
-      alert(err.response?.data?.error || 'Failed to delete request');
+      toast.error(err.response?.data?.error || 'Failed to delete request');
     }
   };
 
@@ -60,7 +61,7 @@ export default function ProductRequests() {
       const res = await api.get(`/product-requests/${req.id}`);
       setSelectedRequest(res.data);
     } catch (err: any) {
-      alert(err.response?.data?.error || 'Failed to load details');
+      toast.error(err.response?.data?.error || 'Failed to load details');
     }
   };
 

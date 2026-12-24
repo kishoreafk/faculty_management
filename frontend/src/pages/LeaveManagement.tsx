@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import api from '../utils/api';
 import LeaveApplicationForm from '../components/LeaveApplicationForm';
-import Modal from '../components/Modal';
+import { useToast } from '../components/ToastProvider';
+import IconButton from '../components/IconButton';
 
 export default function LeaveManagement() {
+  const toast = useToast();
   const [balances, setBalances] = useState([]);
   const [applications, setApplications] = useState([]);
   const [adjustments, setAdjustments] = useState([]);
@@ -61,10 +63,10 @@ export default function LeaveManagement() {
   const confirmAdjustment = async (id: number, status: string) => {
     try {
       await api.put(`/leave/adjustments/${id}/confirm`, { status, remarks: '' });
-      alert(`Adjustment ${status.toLowerCase()} successfully`);
+      toast.success(`Adjustment ${status.toLowerCase()} successfully`);
       loadAdjustments();
     } catch (err: any) {
-      alert(err.response?.data?.error || 'Failed to update adjustment');
+      toast.error(err.response?.data?.error || 'Failed to update adjustment');
     }
   };
 
@@ -73,10 +75,10 @@ export default function LeaveManagement() {
     
     try {
       await api.delete(`/leave/${id}`);
-      alert('Leave application deleted successfully');
+      toast.success('Leave application deleted successfully');
       loadData();
     } catch (err: any) {
-      alert(err.response?.data?.error || 'Failed to delete application');
+      toast.error(err.response?.data?.error || 'Failed to delete application');
     }
   };
 

@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import api from '../utils/api';
 import { formatDateTime } from '../utils/dateFormat';
-import { isPreviewableMimeType, previewProtectedFile } from '../utils/filePreview';
+import LoadingIndicator from '../components/LoadingIndicator';
+import { useToast } from '../components/ToastProvider';
 import { FormField, FormSelect, FormTextarea } from '../components/form';
 import {
   ALLOWED_UPLOAD_ACCEPT,
@@ -23,6 +24,7 @@ interface TimetableFile {
 }
 
 export default function TimetableFiles() {
+  const toast = useToast();
   const [files, setFiles] = useState<TimetableFile[]>([]);
   const [assignedFile, setAssignedFile] = useState<any>(null);
   const [loading, setLoading] = useState(false);
@@ -49,7 +51,7 @@ export default function TimetableFiles() {
       const res = await api.get('/timetables/my');
       setFiles(res.data.files);
     } catch (error: any) {
-      alert(error.response?.data?.error || 'Failed to fetch files');
+      toast.error(error.response?.data?.error || 'Failed to fetch files');
     } finally {
       setLoading(false);
     }
@@ -89,7 +91,7 @@ export default function TimetableFiles() {
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.file) {
-      alert('Please select a file');
+      toast.error('Please select a file');
       return;
     }
 
@@ -112,7 +114,7 @@ export default function TimetableFiles() {
       await api.post('/timetables/upload', data, {
         headers: { 'Content-Type': 'multipart/form-data' }
       });
-      alert('Timetable uploaded successfully');
+      toast.success('Timetable uploaded successfully');
       setShowUpload(false);
       setFileError(undefined);
       setFormData({ 
@@ -125,7 +127,7 @@ export default function TimetableFiles() {
       });
       fetchFiles();
     } catch (error: any) {
-      alert(error.response?.data?.error || 'Upload failed');
+      toast.error(error.response?.data?.error || 'Upload failed');
     } finally {
       setUploading(false);
     }
@@ -137,9 +139,15 @@ export default function TimetableFiles() {
 
   const handlePreview = async (id: number) => {
     try {
-      await previewProtectedFile(`/api/timetables/${id}/preview`);
-    } catch (error: any) {
-      alert(error?.message || 'Failed to preview file');
+      const token = localStorage.getItem('accessToken');
+      const res = await fetch(`/api/timetables/${id}/preview`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      window.open(url, '_blank');
+    } catch (error) {
+      toast.error('Failed to preview file');
     }
   };
 
@@ -147,10 +155,10 @@ export default function TimetableFiles() {
     if (!confirm(`Delete "${title}"?`)) return;
     try {
       await api.delete(`/timetables/${id}`);
-      alert('Timetable deleted successfully');
+      toast.success('Timetable deleted successfully');
       fetchFiles();
     } catch (error: any) {
-      alert(error.response?.data?.error || 'Failed to delete timetable');
+      toast.error(error.response?.data?.error || 'Failed to delete timetable');
     }
   };
 
@@ -273,7 +281,7 @@ export default function TimetableFiles() {
             <h2 className="text-xl font-semibold">My Uploaded Timetables</h2>
           </div>
           {loading ? (
-            <div className="p-8 text-center">Loading...</div>
+            <LoadingIndicator />
           ) : files.length === 0 ? (
             <div className="p-8 text-center text-gray-500">No timetables uploaded yet</div>
           ) : (

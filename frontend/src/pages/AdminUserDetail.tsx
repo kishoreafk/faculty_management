@@ -1,11 +1,14 @@
 import { useState, useEffect } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import api from '../utils/api';
-import Modal from '../components/Modal';
+import LoadingIndicator from '../components/LoadingIndicator';
+import { useToast } from '../components/ToastProvider';
 import { FormCheckbox, FormField } from '../components/form';
 
 export default function AdminUserDetail() {
   const { id } = useParams();
+  const navigate = useNavigate();
+  const toast = useToast();
   const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
@@ -34,11 +37,11 @@ export default function AdminUserDetail() {
         forceReset,
         reason: 'Password reset by admin'
       });
-      alert('Password updated successfully');
+      toast.success('Password updated successfully');
       setShowPasswordModal(false);
       setPassword('');
     } catch (error) {
-      alert('Failed to update password');
+      toast.error('Failed to update password');
     }
   };
 
@@ -47,10 +50,10 @@ export default function AdminUserDetail() {
     if (!role) return;
     try {
       await api.post(`/admin/users/${id}/promote`, { role: role.toUpperCase() });
-      alert('User role updated');
+      toast.success('User role updated');
       fetchUser();
     } catch (error) {
-      alert('Failed to update role');
+      toast.error('Failed to update role');
     }
   };
 
@@ -58,9 +61,9 @@ export default function AdminUserDetail() {
     if (!confirm('Force logout this user?')) return;
     try {
       await api.post(`/admin/users/${id}/force-logout`);
-      alert('User logged out successfully');
+      toast.success('User logged out successfully');
     } catch (error) {
-      alert('Failed to logout user');
+      toast.error('Failed to logout user');
     }
   };
 
@@ -69,14 +72,14 @@ export default function AdminUserDetail() {
     const reason = prompt('Reason for permanent deletion:');
     try {
       await api.delete(`/admin/users/${id}/permanent`, { data: { reason } });
-      alert('User permanently deleted from database');
-      window.location.href = '/admin/users';
+      toast.success('User permanently deleted from database');
+      navigate('/admin/users');
     } catch (error: any) {
-      alert(error.response?.data?.error || 'Failed to permanently delete user');
+      toast.error(error.response?.data?.error || 'Failed to permanently delete user');
     }
   };
 
-  if (loading) return <div className="p-6">Loading...</div>;
+  if (loading) return <LoadingIndicator className="p-6" />;
   if (!user) return <div className="p-6">User not found</div>;
 
   return (

@@ -17,20 +17,41 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
   );
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [notificationAnnouncement, setNotificationAnnouncement] = useState('');
   const [notificationOpen, setNotificationOpen] = useState(false);
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
-  const closedMobileSidebarRef = useRef<HTMLElement>(null);
+  const prevNotificationCountRef = useRef<number | null>(null);
+  const profileDropdownRef = useRef<HTMLDivElement>(null);
+  const notificationRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
   const navigate = useNavigate();
 
-  const { notificationCount, notifications } = useNotifications({
+  const { notificationCount, notifications, hasLoadedCount } = useNotifications({
     role: profile?.role_name,
     isOpen: notificationOpen,
     pathname: location.pathname,
   });
 
   useEffect(() => {
-    // Track desktop (>= 1024px) vs mobile (< 1024px) viewport
+    if (!hasLoadedCount) {
+      prevNotificationCountRef.current = null;
+      return;
+    }
+    if (
+      prevNotificationCountRef.current !== null &&
+      prevNotificationCountRef.current !== notificationCount
+    ) {
+      setNotificationAnnouncement(
+        notificationCount === 0
+          ? 'No unread notifications'
+          : `${notificationCount} unread ${notificationCount === 1 ? 'notification' : 'notifications'}`
+      );
+    }
+    prevNotificationCountRef.current = notificationCount;
+  }, [notificationCount, hasLoadedCount]);
+
+  useEffect(() => {
+    // Set initial sidebar state based on screen size
     const handleResize = () => {
       const desktop = window.innerWidth >= 1024;
       setIsDesktop(desktop);
@@ -312,16 +333,32 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                   </IconButton>
                 }
               >
-                <div className="p-4 bg-gradient-to-r from-primary-50 to-accent-50 border-b border-secondary-200">
-                  <h3 className="font-semibold text-secondary-900">Notifications</h3>
-                  <p className="text-xs text-secondary-600 mt-1">{notificationCount} pending items</p>
-                </div>
-                
-                <div className="overflow-y-auto flex-1">
-                  {notifications.length === 0 ? (
-                    <div className="p-8 text-center">
-                      <Bell className="w-12 h-12 text-secondary-300 mx-auto mb-3" />
-                      <p className="text-secondary-500 text-sm">No pending notifications</p>
+                <Bell className="w-5 h-5 text-secondary-600" aria-hidden="true" />
+                {notificationCount > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-1 -right-1 min-w-[20px] h-5 bg-danger-500 text-white text-xs font-semibold rounded-full flex items-center justify-center px-1.5"
+                  >
+                    {notificationCount > 99 ? '99+' : notificationCount}
+                  </span>
+                )}
+              </IconButton>
+              <span className="sr-only" aria-live="polite" aria-atomic="true">
+                {notificationAnnouncement}
+              </span>
+              
+              <AnimatePresence>
+                {notificationOpen && (
+                  <motion.div
+                    id="header-notifications-panel"
+                    initial={{ opacity: 0, y: -10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -10 }}
+                    className="absolute right-0 mt-2 w-96 bg-white rounded-xl shadow-large border border-secondary-200 overflow-hidden z-50 max-h-[500px] flex flex-col"
+                  >
+                    <div className="p-4 bg-gradient-to-r from-primary-50 to-accent-50 border-b border-secondary-200">
+                      <h3 className="font-semibold text-secondary-900">Notifications</h3>
+                      <p className="text-xs text-secondary-600 mt-1">{notificationCount} pending items</p>
                     </div>
                   ) : (
                     <div className="divide-y divide-secondary-100">

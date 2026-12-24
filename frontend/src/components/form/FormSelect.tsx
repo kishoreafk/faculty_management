@@ -22,12 +22,18 @@ export const FormSelect = React.forwardRef<HTMLSelectElement, FormSelectProps>(
       labelClassName = 'form-label',
       className = 'form-input',
       children,
+      'aria-invalid': ariaInvalid,
+      'aria-describedby': ariaDescribedBy,
       ...props
     },
     ref
   ) => {
     const generatedId = useId();
     const selectId = id ?? generatedId;
+    const errorId = `${selectId}-error`;
+    const describedBy = [ariaDescribedBy, error ? errorId : undefined]
+      .filter(Boolean)
+      .join(' ') || undefined;
 
     return (
       <div className={containerClassName}>
@@ -42,13 +48,15 @@ export const FormSelect = React.forwardRef<HTMLSelectElement, FormSelectProps>(
         <select
           ref={ref}
           id={selectId}
+          aria-invalid={ariaInvalid ?? (error ? 'true' : undefined)}
+          aria-describedby={describedBy}
           className={className}
           {...props}
         >
           {children}
         </select>
         {helperText}
-        {error && <p className="form-error">{error}</p>}
+        {error && <p id={errorId} className="form-error">{error}</p>}
       </div>
     );
   }

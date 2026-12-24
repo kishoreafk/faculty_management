@@ -20,12 +20,18 @@ export const FormField = React.forwardRef<HTMLInputElement, FormFieldProps>(
       containerClassName,
       labelClassName = 'form-label',
       className = 'form-input',
+      'aria-invalid': ariaInvalid,
+      'aria-describedby': ariaDescribedBy,
       ...props
     },
     ref
   ) => {
     const generatedId = useId();
     const inputId = id ?? generatedId;
+    const errorId = `${inputId}-error`;
+    const describedBy = [ariaDescribedBy, error ? errorId : undefined]
+      .filter(Boolean)
+      .join(' ') || undefined;
 
     return (
       <div className={containerClassName}>
@@ -40,11 +46,13 @@ export const FormField = React.forwardRef<HTMLInputElement, FormFieldProps>(
         <input
           ref={ref}
           id={inputId}
+          aria-invalid={ariaInvalid ?? (error ? 'true' : undefined)}
+          aria-describedby={describedBy}
           className={className}
           {...props}
         />
         {helperText}
-        {error && <p className="form-error">{error}</p>}
+        {error && <p id={errorId} className="form-error">{error}</p>}
       </div>
     );
   }

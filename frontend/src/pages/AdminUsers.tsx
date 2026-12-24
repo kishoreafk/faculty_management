@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
 import api from '../utils/api';
+import LoadingIndicator from '../components/LoadingIndicator';
+import { useToast } from '../components/ToastProvider';
 import { FormCheckbox, FormField, FormSelect } from '../components/form';
 
 interface User {
@@ -19,6 +21,7 @@ interface User {
 }
 
 export default function AdminUsers() {
+  const toast = useToast();
   const [users, setUsers] = useState<User[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -75,7 +78,7 @@ export default function AdminUsers() {
       await api.delete(`/admin/users/${id}`, { data: { reason } });
       setRefreshKey((k) => k + 1);
     } catch (error) {
-      alert('Failed to delete user');
+      toast.error('Failed to delete user');
     }
   };
 
@@ -84,7 +87,7 @@ export default function AdminUsers() {
       await api.post(`/admin/users/${id}/restore`);
       setRefreshKey((k) => k + 1);
     } catch (error) {
-      alert('Failed to restore user');
+      toast.error('Failed to restore user');
     }
   };
 
@@ -92,9 +95,9 @@ export default function AdminUsers() {
     if (!confirm('Force logout this user?')) return;
     try {
       await api.post(`/admin/users/${id}/force-logout`);
-      alert('User logged out successfully');
+      toast.success('User logged out successfully');
     } catch (error) {
-      alert('Failed to logout user');
+      toast.error('Failed to logout user');
     }
   };
 
@@ -107,7 +110,7 @@ export default function AdminUsers() {
       setSelectedUsers([]);
       setRefreshKey((k) => k + 1);
     } catch (error) {
-      alert('Failed to delete users');
+      toast.error('Failed to delete users');
     }
   };
 
@@ -116,10 +119,10 @@ export default function AdminUsers() {
     const reason = prompt('Reason for permanent deletion:');
     try {
       await api.delete(`/admin/users/${id}/permanent`, { data: { reason } });
-      alert('User permanently deleted from database');
+      toast.success('User permanently deleted from database');
       setRefreshKey((k) => k + 1);
     } catch (error: any) {
-      alert(error.response?.data?.error || 'Failed to permanently delete user');
+      toast.error(error.response?.data?.error || 'Failed to permanently delete user');
     }
   };
 
@@ -129,11 +132,11 @@ export default function AdminUsers() {
     const reason = prompt('Reason for bulk permanent deletion:');
     try {
       await api.post('/admin/users/bulk-permanent-delete', { ids: selectedUsers, reason });
-      alert('Users permanently deleted from database');
+      toast.success('Users permanently deleted from database');
       setSelectedUsers([]);
       setRefreshKey((k) => k + 1);
     } catch (error: any) {
-      alert(error.response?.data?.error || 'Failed to permanently delete users');
+      toast.error(error.response?.data?.error || 'Failed to permanently delete users');
     }
   };
 
@@ -141,11 +144,11 @@ export default function AdminUsers() {
     if (!confirm('Approve this user registration?')) return;
     try {
       await api.post(`/admin/users/${id}/approve`);
-      alert('User approved successfully');
+      toast.success('User approved successfully');
       setRefreshKey((k) => k + 1);
       window.dispatchEvent(new Event('notificationUpdate'));
     } catch (error: any) {
-      alert(error.response?.data?.error || 'Failed to approve user');
+      toast.error(error.response?.data?.error || 'Failed to approve user');
     }
   };
 
@@ -154,11 +157,11 @@ export default function AdminUsers() {
     const reason = prompt('Reason for rejection:');
     try {
       await api.post(`/admin/users/${id}/reject`, { reason });
-      alert('User registration rejected');
+      toast.success('User registration rejected');
       setRefreshKey((k) => k + 1);
       window.dispatchEvent(new Event('notificationUpdate'));
     } catch (error: any) {
-      alert(error.response?.data?.error || 'Failed to reject user');
+      toast.error(error.response?.data?.error || 'Failed to reject user');
     }
   };
 
@@ -167,12 +170,12 @@ export default function AdminUsers() {
     if (!confirm(`Approve ${selectedUsers.length} user registrations?`)) return;
     try {
       await api.post('/admin/users/bulk-approve', { ids: selectedUsers });
-      alert('Users approved successfully');
+      toast.success('Users approved successfully');
       setSelectedUsers([]);
       setRefreshKey((k) => k + 1);
       window.dispatchEvent(new Event('notificationUpdate'));
     } catch (error: any) {
-      alert(error.response?.data?.error || 'Failed to approve users');
+      toast.error(error.response?.data?.error || 'Failed to approve users');
     }
   };
 
@@ -255,7 +258,7 @@ export default function AdminUsers() {
       </div>
 
       {loading ? (
-        <div className="text-center py-8">Loading...</div>
+        <LoadingIndicator className="py-8" />
       ) : (
         <>
           <div className="bg-white rounded-lg shadow overflow-hidden">
