@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import api from '../utils/api';
+import { FormField, FormSelect } from '../components/form';
 
 interface TimetableFile {
   id: number;
@@ -177,14 +178,19 @@ export default function AdminTimetableAssignment() {
           <div className="p-4 border-b">
             <h2 className="text-xl font-semibold mb-4">All Timetable Files</h2>
             <div className="flex gap-4">
-              <input
+              <FormField
+                label="Search timetable files"
+                hideLabel
                 type="text"
                 placeholder="Search by title or faculty name..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="flex-1 border rounded px-3 py-2"
+                containerClassName="flex-1"
+                className="w-full border rounded px-3 py-2"
               />
-              <select
+              <FormSelect
+                label="Filter by faculty"
+                hideLabel
                 value={selectedFaculty}
                 onChange={(e) => setSelectedFaculty(e.target.value)}
                 className="border rounded px-3 py-2"
@@ -193,7 +199,7 @@ export default function AdminTimetableAssignment() {
                 {faculty.map(fac => (
                   <option key={fac.id} value={fac.id}>{fac.name}</option>
                 ))}
-              </select>
+              </FormSelect>
             </div>
           </div>
           {loading ? (
@@ -245,54 +251,37 @@ export default function AdminTimetableAssignment() {
                           >
                             Preview
                           </button>
-                          {activeAssignFileId === file.id ? (
-                            <>
-                              <select
-                                aria-label={`Select faculty for ${file.title}`}
-                                value={selectedAssignFacultyId}
-                                onChange={(e) => setSelectedAssignFacultyId(e.target.value)}
-                                className="text-sm border rounded px-2 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1"
-                              >
-                                <option value="">Assign to...</option>
-                                {faculty.map(fac => (
-                                  <option key={fac.id} value={fac.id}>{fac.name}</option>
-                                ))}
-                              </select>
-                              <button
-                                type="button"
-                                disabled={!selectedAssignFacultyId}
-                                onClick={() => {
-                                  if (selectedAssignFacultyId) {
-                                    handleAssign(file.id, parseInt(selectedAssignFacultyId, 10));
-                                  }
-                                }}
-                                className="px-3 py-1 text-sm font-medium rounded bg-blue-600 text-white hover:bg-blue-700 transition disabled:bg-gray-300 disabled:text-gray-500 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
-                              >
-                                Assign
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setActiveAssignFileId(null);
-                                  setSelectedAssignFacultyId('');
-                                }}
-                                className="text-gray-600 hover:underline text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 rounded"
-                              >
-                                Cancel
-                              </button>
-                            </>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setActiveAssignFileId(file.id);
-                                setSelectedAssignFacultyId('');
-                              }}
-                              className="text-indigo-600 hover:underline text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 rounded"
-                            >
-                              Assign
-                            </button>
-                          )}
+                          <FormSelect
+                            label={`Select faculty for ${file.title}`}
+                            hideLabel
+                            value={selectedFacultyByFile[file.id] || ''}
+                            onChange={(e) => {
+                              const value = e.target.value;
+                              setSelectedFacultyByFile(prev => ({
+                                ...prev,
+                                [file.id]: value,
+                              }));
+                            }}
+                            className="text-sm border rounded px-2 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1"
+                          >
+                            <option value="">Assign to...</option>
+                            {faculty.map(fac => (
+                              <option key={fac.id} value={fac.id}>{fac.name}</option>
+                            ))}
+                          </FormSelect>
+                          <button
+                            type="button"
+                            disabled={!selectedFacultyByFile[file.id]}
+                            onClick={() => {
+                              const facultyId = selectedFacultyByFile[file.id];
+                              if (facultyId) {
+                                handleAssign(file.id, parseInt(facultyId, 10));
+                              }
+                            }}
+                            className="px-3 py-1 text-sm font-medium rounded bg-blue-600 text-white hover:bg-blue-700 transition disabled:bg-gray-300 disabled:text-gray-500 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+                          >
+                            Assign
+                          </button>
                         </div>
                       </td>
                     </tr>

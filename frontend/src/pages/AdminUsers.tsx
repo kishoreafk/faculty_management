@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
 import api from '../utils/api';
+import { FormCheckbox, FormField, FormSelect } from '../components/form';
 
 interface User {
   id: number;
@@ -195,12 +196,15 @@ export default function AdminUsers() {
         </div>
         
         <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 mb-4">
-          <input
+          <FormField
+            label="Search users"
+            hideLabel
             type="text"
             placeholder="Search by name, email, or employee ID"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="flex-1 px-3 sm:px-4 py-2 border rounded text-sm sm:text-base"
+            containerClassName="flex-1"
+            className="w-full px-3 sm:px-4 py-2 border rounded text-sm sm:text-base"
           />
           <button onClick={handleSearch} className="px-4 sm:px-6 py-2 bg-blue-600 text-white rounded text-sm sm:text-base whitespace-nowrap">
             Search
@@ -208,19 +212,31 @@ export default function AdminUsers() {
         </div>
 
         <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 mb-4">
-          <select value={status} onChange={(e) => setStatus(e.target.value)} className="px-3 sm:px-4 py-2 border rounded text-sm sm:text-base">
+          <FormSelect
+            label="Filter by status"
+            hideLabel
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+            className="w-full sm:w-auto px-3 sm:px-4 py-2 border rounded text-sm sm:text-base"
+          >
             <option value="active">Active</option>
             <option value="deleted">Deleted</option>
             <option value="inactive">Inactive</option>
             <option value="">All</option>
-          </select>
+          </FormSelect>
 
-          <select value={role} onChange={(e) => setRole(e.target.value)} className="px-3 sm:px-4 py-2 border rounded text-sm sm:text-base">
+          <FormSelect
+            label="Filter by role"
+            hideLabel
+            value={role}
+            onChange={(e) => setRole(e.target.value)}
+            className="w-full sm:w-auto px-3 sm:px-4 py-2 border rounded text-sm sm:text-base"
+          >
             <option value="">All Roles</option>
             <option value="FACULTY">Faculty</option>
             <option value="ADMIN">Admin</option>
             <option value="HOD">HOD</option>
-          </select>
+          </FormSelect>
 
           {selectedUsers.length > 0 && (
             <>
@@ -248,8 +264,9 @@ export default function AdminUsers() {
                 <thead className="bg-gray-50">
                   <tr>
                     <th className="px-3 sm:px-4 py-3 text-left">
-                      <input
-                        type="checkbox"
+                      <FormCheckbox
+                        label="Select all users"
+                        hideLabel
                         onChange={(e) => setSelectedUsers(e.target.checked ? users.map(u => u.id) : [])}
                         checked={selectedUsers.length === users.length && users.length > 0}
                         className="rounded"
@@ -267,8 +284,9 @@ export default function AdminUsers() {
                   {users.map((user) => (
                     <tr key={user.id} className={`hover:bg-gray-50 ${!user.approved ? 'bg-yellow-50' : ''}`}>
                       <td className="px-3 sm:px-4 py-3">
-                        <input
-                          type="checkbox"
+                        <FormCheckbox
+                          label={`Select ${user.name}`}
+                          hideLabel
                           checked={selectedUsers.includes(user.id)}
                           onChange={() => toggleSelect(user.id)}
                           className="rounded"
