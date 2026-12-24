@@ -1,6 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
 import api from '../utils/api';
-import Layout from '../components/Layout';
 
 interface TimetableFile {
   id: number;
@@ -27,6 +26,7 @@ export default function AdminTimetableAssignment() {
   const [faculty, setFaculty] = useState<Faculty[]>([]);
   const [loading, setLoading] = useState(false);
   const [selectedFaculty, setSelectedFaculty] = useState('');
+  const [selectedAssignFacultyId, setSelectedAssignFacultyId] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeAssignFileId, setActiveAssignFileId] = useState<number | null>(null);
 
@@ -63,6 +63,7 @@ export default function AdminTimetableAssignment() {
       await api.post('/admin/timetables/assign', { fileId, facultyId });
       alert('Timetable assigned successfully');
       setActiveAssignFileId(null);
+      setSelectedAssignFacultyId('');
       fetchFiles();
       fetchFaculty();
     } catch (error: any) {
@@ -112,12 +113,12 @@ export default function AdminTimetableAssignment() {
       !filteredFiles.some((file) => file.id === activeAssignFileId)
     ) {
       setActiveAssignFileId(null);
+      setSelectedAssignFacultyId('');
     }
   }, [activeAssignFileId, filteredFiles]);
 
   return (
-    <Layout>
-      <div className="max-w-7xl mx-auto p-6">
+    <div className="max-w-7xl mx-auto p-6">
         <h1 className="text-3xl font-bold mb-6">Timetable Assignment Management</h1>
 
         <div className="bg-white rounded-lg shadow mb-6 p-4">
@@ -238,24 +239,19 @@ export default function AdminTimetableAssignment() {
                       <td className="px-4 py-3 text-sm">
                         <div className="flex flex-wrap items-center gap-2">
                           <button
+                            type="button"
                             onClick={() => handlePreview(file.id)}
-                            className="text-blue-600 hover:underline"
+                            className="text-blue-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 rounded"
                           >
                             Preview
                           </button>
                           {activeAssignFileId === file.id ? (
                             <>
                               <select
-                                aria-label={`Assign ${file.title} to faculty`}
-                                defaultValue=""
-                                onChange={async (e) => {
-                                  const selectedFacultyId = e.target.value;
-                                  if (selectedFacultyId) {
-                                    await handleAssign(file.id, parseInt(selectedFacultyId, 10));
-                                    setActiveAssignFileId(null);
-                                  }
-                                }}
-                                className="text-sm border rounded px-2 py-1"
+                                aria-label={`Select faculty for ${file.title}`}
+                                value={selectedAssignFacultyId}
+                                onChange={(e) => setSelectedAssignFacultyId(e.target.value)}
+                                className="text-sm border rounded px-2 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1"
                               >
                                 <option value="">Assign to...</option>
                                 {faculty.map(fac => (
@@ -264,8 +260,23 @@ export default function AdminTimetableAssignment() {
                               </select>
                               <button
                                 type="button"
-                                onClick={() => setActiveAssignFileId(null)}
-                                className="text-gray-600 hover:underline text-sm"
+                                disabled={!selectedAssignFacultyId}
+                                onClick={() => {
+                                  if (selectedAssignFacultyId) {
+                                    handleAssign(file.id, parseInt(selectedAssignFacultyId, 10));
+                                  }
+                                }}
+                                className="px-3 py-1 text-sm font-medium rounded bg-blue-600 text-white hover:bg-blue-700 transition disabled:bg-gray-300 disabled:text-gray-500 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+                              >
+                                Assign
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActiveAssignFileId(null);
+                                  setSelectedAssignFacultyId('');
+                                }}
+                                className="text-gray-600 hover:underline text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 rounded"
                               >
                                 Cancel
                               </button>
@@ -273,8 +284,11 @@ export default function AdminTimetableAssignment() {
                           ) : (
                             <button
                               type="button"
-                              onClick={() => setActiveAssignFileId(file.id)}
-                              className="text-indigo-600 hover:underline text-sm"
+                              onClick={() => {
+                                setActiveAssignFileId(file.id);
+                                setSelectedAssignFacultyId('');
+                              }}
+                              className="text-indigo-600 hover:underline text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 rounded"
                             >
                               Assign
                             </button>
@@ -289,6 +303,5 @@ export default function AdminTimetableAssignment() {
           )}
         </div>
       </div>
-    </Layout>
   );
 }

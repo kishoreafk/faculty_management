@@ -6,21 +6,27 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import {
+  computeFileSha256,
+  fileExists,
+  streamFileToResponse,
+  unlinkIfExists,
+} from '../utils/fileUtils.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const UPLOAD_BASE = path.join(__dirname, '../../uploads/vaultify');
 
-if (!fs.existsSync(UPLOAD_BASE)) {
-  fs.mkdirSync(UPLOAD_BASE, { recursive: true });
-}
-
 export const uploadFile = async (req: AuthRequest, res: Response) => {
+  const file = req.file;
+  let finalPath: string | null = null;
+  let movedToFinal = false;
+  let dbInserted = false;
+
   try {
     const facultyId = req.user!.id;
     const { title, description, category_id, visibility = 'PRIVATE' } = req.body;
-    const file = req.file;
 
     if (!file) {
       return res.status(400).json({ error: 'No file uploaded' });
@@ -32,14 +38,13 @@ export const uploadFile = async (req: AuthRequest, res: Response) => {
     const storedFilename = `${uuid}_v1${ext}`;
     
     const facultyDir = path.join(UPLOAD_BASE, facultyId.toString(), year.toString());
-    if (!fs.existsSync(facultyDir)) {
-      fs.mkdirSync(facultyDir, { recursive: true });
-    }
+    await fs.promises.mkdir(facultyDir, { recursive: true });
 
-    const finalPath = path.join(facultyDir, storedFilename);
-    fs.renameSync(file.path, finalPath);
+    finalPath = path.join(facultyDir, storedFilename);
+    await fs.promises.rename(file.path, finalPath);
+    movedToFinal = true;
 
-    const checksum = crypto.createHash('sha256').update(fs.readFileSync(finalPath)).digest('hex');
+    const checksum = await computeFileSha256(finalPath);
     const fileSizeKb = Math.round(file.size / 1024);
 
     const [result] = await pool.execute<ResultSetHeader>(
@@ -49,6 +54,7 @@ export const uploadFile = async (req: AuthRequest, res: Response) => {
       [facultyId, category_id || null, title, description || null, storedFilename, 
        file.originalname, fileSizeKb, file.mimetype, checksum, visibility]
     );
+    dbInserted = true;
 
     await pool.execute(
       `INSERT INTO vault_access_logs (file_id, action, performed_by, ip_address, user_agent) 
@@ -63,6 +69,11 @@ export const uploadFile = async (req: AuthRequest, res: Response) => {
       message: 'File uploaded successfully' 
     });
   } catch (error: any) {
+    if (file?.path && !movedToFinal) {
+      await unlinkIfExists(file.path).catch(() => {});
+    } else if (finalPath && movedToFinal && !dbInserted) {
+      await unlinkIfExists(finalPath).catch(() => {});
+    }
     console.error('Upload error:', error);
     res.status(500).json({ error: error.message });
   }
@@ -101,12 +112,13 @@ export const getMyFiles = async (req: AuthRequest, res: Response) => {
 
     sql += ` ORDER BY vf.uploaded_at DESC LIMIT ${pageSizeNum} OFFSET ${offset}`;
 
-    const [files] = await pool.execute<RowDataPacket[]>(sql, params);
-
-    const [countResult] = await pool.execute<RowDataPacket[]>(
-      `SELECT COUNT(*) as total FROM vault_files WHERE faculty_id = ? AND archived = FALSE`,
-      [facultyId]
-    );
+    const [[files], [countResult]] = await Promise.all([
+      pool.execute<RowDataPacket[]>(sql, [...params]),
+      pool.execute<RowDataPacket[]>(
+        `SELECT COUNT(*) as total FROM vault_files WHERE faculty_id = ? AND archived = FALSE`,
+        [facultyId]
+      )
+    ]);
 
     res.json({ 
       files, 
@@ -153,7 +165,7 @@ export const downloadFile = async (req: AuthRequest, res: Response) => {
     const year = new Date(file.uploaded_at).getFullYear();
     const filePath = path.join(UPLOAD_BASE, file.faculty_id.toString(), year.toString(), file.filename);
 
-    if (!fs.existsSync(filePath)) {
+    if (!(await fileExists(filePath))) {
       return res.status(404).json({ error: 'File not found on disk' });
     }
 
@@ -166,8 +178,7 @@ export const downloadFile = async (req: AuthRequest, res: Response) => {
     res.setHeader('Content-Type', file.mime_type);
     res.setHeader('Content-Disposition', `attachment; filename="${file.original_filename}"`);
     
-    const fileStream = fs.createReadStream(filePath);
-    fileStream.pipe(res);
+    streamFileToResponse(filePath, res);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -212,7 +223,7 @@ export const previewFile = async (req: AuthRequest, res: Response) => {
     const year = new Date(file.uploaded_at).getFullYear();
     const filePath = path.join(UPLOAD_BASE, file.faculty_id.toString(), year.toString(), file.filename);
 
-    if (!fs.existsSync(filePath)) {
+    if (!(await fileExists(filePath))) {
       return res.status(404).json({ error: 'File not found on disk' });
     }
 
@@ -231,8 +242,7 @@ export const previewFile = async (req: AuthRequest, res: Response) => {
     res.setHeader('Content-Type', file.mime_type);
     res.setHeader('Content-Disposition', `inline; filename="${file.original_filename}"`);
     
-    const fileStream = fs.createReadStream(filePath);
-    fileStream.pipe(res);
+    streamFileToResponse(filePath, res);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -286,9 +296,7 @@ export const deleteFile = async (req: AuthRequest, res: Response) => {
       [id]
     );
 
-    if (fs.existsSync(filePath)) {
-      fs.unlinkSync(filePath);
-    }
+    await unlinkIfExists(filePath);
 
     res.json({ message: 'File deleted successfully' });
   } catch (error: any) {
