@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
 import api from '../utils/api';
-import Layout from '../components/Layout';
 
 interface TimetableFile {
   id: number;
@@ -94,8 +93,7 @@ export default function AdminTimetableAssignment() {
   );
 
   return (
-    <Layout>
-      <div className="max-w-7xl mx-auto p-6">
+    <div className="max-w-7xl mx-auto p-6">
         <h1 className="text-3xl font-bold mb-6">Timetable Assignment Management</h1>
 
         <div className="bg-white rounded-lg shadow mb-6 p-4">
@@ -240,6 +238,5 @@ export default function AdminTimetableAssignment() {
           )}
         </div>
       </div>
-    </Layout>
   );
 }
