@@ -132,7 +132,7 @@ describe('Auth middleware status TTL cache & invalidation', () => {
           const roleId = roleMap[String(params?.[0])];
           return [roleId ? [{ id: roleId }] : [], []];
         }
-        if (sql.includes('SELECT * FROM faculty WHERE id = ? FOR UPDATE')) {
+        if (sql.includes('SELECT id, role_id, department, designation FROM faculty WHERE id = ? FOR UPDATE')) {
           const row = facultyDb.get(Number(params?.[0]));
           return [
             row

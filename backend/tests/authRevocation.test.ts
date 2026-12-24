@@ -100,7 +100,7 @@ describe('Express auth integration: live database roles & immediate token revoca
       const activeUsers = Array.from(facultyTable.values()).filter((u) => u.deleted === 0 && u.active === 1);
       return [[{ total: activeUsers.length }], []];
     }
-    if (normalized.startsWith('SELECT f.*, r.name as role_name, ft.name as faculty_type_name')) {
+    if (normalized.includes('r.name as role_name, ft.name as faculty_type_name') && normalized.includes('FROM faculty f')) {
       const activeUsers = Array.from(facultyTable.values())
         .filter((u) => u.deleted === 0 && u.active === 1)
         .map((u) => ({
@@ -120,7 +120,7 @@ describe('Express auth integration: live database roles & immediate token revoca
     }
 
     // Row locks for admin updates
-    if (normalized === 'SELECT * FROM faculty WHERE id = ? FOR UPDATE') {
+    if (normalized === 'SELECT id, role_id, department, designation FROM faculty WHERE id = ? FOR UPDATE') {
       const row = facultyTable.get(Number(params[0]));
       return [row ? [{ ...row }] : [], []];
     }
