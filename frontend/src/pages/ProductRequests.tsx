@@ -205,7 +205,13 @@ export default function ProductRequests() {
           <div className="bg-white rounded-lg p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <div className="flex justify-between items-start mb-4">
               <h2 className="text-xl font-bold">Product Request Details</h2>
-              <button onClick={() => setSelectedRequest(null)} className="text-gray-500 hover:text-gray-700 text-2xl">&times;</button>
+              <IconButton
+                onClick={() => setSelectedRequest(null)}
+                className="text-gray-500 hover:text-gray-700 text-2xl"
+                ariaLabel="Close product request details"
+              >
+                <span aria-hidden="true">&times;</span>
+              </IconButton>
             </div>
             
             <div className="space-y-4">
